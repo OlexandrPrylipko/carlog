@@ -1,5 +1,5 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612090059';
+const CACHE = 'carlog-v202612090107';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'empty.jpg', 'empty-svc.jpg', 'empty-fuel.jpg', 'empty-care.jpg', 'empty-misc.jpg'];

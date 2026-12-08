@@ -1600,8 +1600,11 @@ function aiSheet() {
     <p class="small"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Відкрити Google AI Studio</a></p>
     <div class="actions">${k ? '<button type="button" class="btn danger" id="aiOff">Вимкнути</button>' : ''}<span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Скасувати</button><button class="btn">Зберегти</button></div></form>`, el => {
     el.querySelector('#aiOff')?.addEventListener('click', () => { try { localStorage.removeItem('carlog.geminiKey'); } catch (e) {} sampleImages = false; close(); toast('Розпізнавання вимкнено'); });
-    el.querySelector('form').onsubmit = async e => { e.preventDefault(); const v = e.target.key.value.trim();
-      if (!/^[\w-]{20,}$/.test(v)) return fieldErr(e.target.key, 'Схоже, ключ неповний — скопіюй його ще раз');
+    el.querySelector('form').onsubmit = async e => { e.preventDefault(); const v = e.target.key.value.replace(/[\s\u200b-\u200d\ufeff"'«»]/g, '');
+      if (v.length < 20) return fieldErr(e.target.key, 'Схоже, ключ неповний — скопіюй його ще раз');
+      const sb = e.target.querySelector('button.btn:not(.ghost):not(.danger)'); if (sb) sb.textContent = 'Перевіряю…';
+      try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=' + encodeURIComponent(v));
+        if (r.status === 400 || r.status === 401 || r.status === 403) { if (sb) sb.textContent = 'Зберегти'; return fieldErr(e.target.key, 'Google не прийняв цей ключ — перевір, що скопіював його повністю'); } } catch (err) {}
       lsSet('carlog.geminiKey', v); sampleImages = true; close(); toast('Розпізнавання увімкнено'); };
   });
 }
