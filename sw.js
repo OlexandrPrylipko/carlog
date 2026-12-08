@@ -1,0 +1,22 @@
+/* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
+const CACHE = 'carlog-v202612090059';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'manifest.webmanifest',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+  'empty.jpg', 'empty-svc.jpg', 'empty-fuel.jpg', 'empty-care.jpg', 'empty-misc.jpg'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+
+const getBlob = id => new Promise(ok => { const r = indexedDB.open('carlog', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+  r.onsuccess = () => { try { const d = r.result, g = d.transaction('blobs').objectStore('blobs').get(id); g.onsuccess = () => { ok(g.result || null); d.close(); }; g.onerror = () => { ok(null); d.close(); }; } catch (e) { ok(null); } };
+  r.onerror = () => ok(null); });
+
+self.addEventListener('fetch', e => {
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url); if (url.origin !== location.origin) return;
+  const m = url.pathname.match(/\/_blob\/([^/?#]+)$/);
+  if (m) { e.respondWith(getBlob(decodeURIComponent(m[1])).then(v => v ? new Response(v.blob, { headers: { 'Content-Type': v.type || v.blob.type || 'application/octet-stream', 'Cache-Control': 'no-store' } }) : new Response('', { status: 404 }))); return; }
+  // мережа першою (щоб оновлення приходили), кеш — якщо офлайн
+  e.respondWith(fetch(req).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return res; })
+    .catch(() => caches.match(req, { ignoreSearch: true }).then(h => h || caches.match('index.html'))));
+});
