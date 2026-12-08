@@ -1603,7 +1603,7 @@ function aiSheet() {
     el.querySelector('form').onsubmit = async e => { e.preventDefault(); const v = e.target.key.value.replace(/[\s\u200b-\u200d\ufeff"'«»]/g, '');
       if (v.length < 20) return fieldErr(e.target.key, 'Схоже, ключ неповний — скопіюй його ще раз');
       const sb = e.target.querySelector('button.btn:not(.ghost):not(.danger)'); if (sb) sb.textContent = 'Перевіряю…';
-      try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=' + encodeURIComponent(v));
+      try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': v } });
         if (r.status === 400 || r.status === 401 || r.status === 403) { if (sb) sb.textContent = 'Зберегти'; return fieldErr(e.target.key, 'Google не прийняв цей ключ — перевір, що скопіював його повністю'); } } catch (err) {}
       lsSet('carlog.geminiKey', v); sampleImages = true; close(); toast('Розпізнавання увімкнено'); };
   });
