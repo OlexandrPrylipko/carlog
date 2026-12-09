@@ -9,6 +9,7 @@
   const SB_KEY = 'sb_publishable__IqVd3yBhEPmeHCcaMQrQw_2GxOZUxX';
   const sb = window.supabase.createClient(SB_URL, SB_KEY, {
     auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(ok => setTimeout(() => ok(fallback), ms))]);
 
   const COLS = ['cars', 'services', 'recs', 'docs', 'fuel', 'expenses'];
   const LKEY = 'mojeavto.v1', CK = 'carlog.cloud.cache', QK = 'carlog.cloud.queue', UPK = 'carlog.cloud.up', SYNCK = 'carlog.cloud.since';
@@ -17,13 +18,19 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
   const assets = window.CarlogAssets;
 
-  let user = null;
+  let user = null, readyDone = false;
   const ready = (async () => {
-    try { const { data } = await sb.auth.getSession(); user = data.session?.user || null; } catch (e) { user = null; }
+    try { const r = await withTimeout(sb.auth.getSession(), 6000, null);
+      user = r?.data?.session?.user || null;
+      // мережа повільна або недоступна — беремо збережену сесію напряму, щоб працювати офлайн
+      if (!r) { try { const raw = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k)); user = raw ? JSON.parse(localStorage.getItem(raw))?.user || null : null; } catch (e) {} }
+    } catch (e) { user = null; }
     if (/[?&](code|error)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
-    return user;
+    readyDone = true; return user;
   })();
-  sb.auth.onAuthStateChange((ev, s) => { const was = user?.id; user = s?.user || null;
+  // перезавантаження лише коли людина щойно увійшла в уже відкритому застосунку,
+  // а не при відновленні сесії під час старту (інакше сторінка перезавантажується по колу)
+  sb.auth.onAuthStateChange((ev, s) => { if (!readyDone) return; const was = user?.id; user = s?.user || null;
     if (ev === 'SIGNED_IN' && !was && user) location.reload(); });
 
   /* ---------- стан ---------- */
@@ -165,8 +172,9 @@
   async function start() {
     if (started) return api; started = true;
     migrate();
-    const t = await pull(); if (t) emitAll(false);
-    live(); flush(); pumpUp();
+    // спершу показуємо те, що вже є на пристрої, а хмару доганяємо у фоні
+    withTimeout(pull(), 20000, false).then(t => { if (t) emitAll(false); notify(); });
+    try { live(); } catch (e) {} flush(); pumpUp();
     // при поверненні в застосунок — догнати зміни з інших пристроїв
     document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { flush(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); } });
     addEventListener('online', async () => { status.online = true; flush(); pumpUp(); pumpDown(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); });
