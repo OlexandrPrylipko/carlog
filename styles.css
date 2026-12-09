@@ -55,7 +55,7 @@ small{display:block;color:var(--muted);font-size:13px}
 .odo-u{font-weight:700;margin-left:6px;opacity:.85}
 .odo-empty{font-size:18px;opacity:.9}
 .hero .btn{background:rgba(255,255,255,.16);color:inherit}
-@media (prefers-color-scheme:dark){.hero .btn{background:rgba(0,0,0,.14)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hero .btn{background:rgba(0,0,0,.14)}}
 :root[data-theme=dark] .hero .btn{background:rgba(0,0,0,.14)}
 
 /* tiles */
@@ -1001,3 +1001,11 @@ form.fs-photo .actions .fs-to-photo{display:none}
 .hit>span:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 .hit-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .hit small{display:block}
+/* однаковий нижній відступ у всіх вікнах: якщо внизу немає видимого рядка кнопок
+   (або він прихований, як у галереї без фото) — такий самий відступ, як під кнопками */
+.sheet:not(:has(> .actions:last-child:not([hidden]), > form > .actions:last-child:not([hidden]))){padding-bottom:calc(6px + 8px + var(--safe-b) / 2)}
+.sheet > .actions[hidden]:last-child{display:none}
+.theme-opt .cur-sym svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.h-pic{display:flex;align-items:center;gap:10px}
+.h-pic .h-ic{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center}.h-pic .h-ic svg{width:20px;height:20px}
+.row-head .link{white-space:nowrap;flex:none}

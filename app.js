@@ -303,7 +303,7 @@ function viewHome() {
     <div class="hero-foot"><small>${esc(odoNote)}</small><button class="btn" data-act="odo">Оновити пробіг</button></div>
   </section>
   ${costCard(c)}
-  <div class="row-head"><h2>Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
+  <div class="row-head"><h2 class="h-pic">${hIc('tax', TL_IC.tax)}Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
   ${!docGroups(c).length ? hint('Додай страховку, MOT чи Road tax — тут буде видно, скільки днів лишилось до кінця терміну.') : `<div class="tiles">${docGroups(c).map(t => { const d = t.all[0], st = docStatus(d), dl = d ? daysTo(d.to) : null;
     return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small>${d ? 'до ' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
@@ -346,7 +346,7 @@ function maybeRemind(c) {
   });
 }
 function nextService(c, link) {
-  const head = '<div class="row-head"><h2>Наступне планове ТО</h2><button class="link" data-act="svc-new">+ Записати ТО</button></div>';
+  const head = `<div class="row-head"><h2 class="h-pic">${hIc('svc', TL_IC.svc)}Наступне ТО</h2><button class="link" data-act="svc-new">+ Записати ТО</button></div>`;
   const rs = c.plan.map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null);
   if (!rs.length) return head + hint('Додай перше ТО, щоб порахувати наступне.');
   const realMin = Math.min(...rs.map(r => r.kLeft));
@@ -367,6 +367,9 @@ function nextService(c, link) {
   </section>`;
 }
 /* ---------- timeline ---------- */
+/* іконка в плашці перед заголовком розділу */
+const hIc = (cls, svg) => `<span class="tl-ic tl-${cls} h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></span>`;
+const HI = {"CLOCK": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', "WALLET": '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M16 14.5h2"/>', "ROUTE": '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/>', "CLIP": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9z"/><path d="M9 11h6M9 15h4"/>', "LIST": '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>', "CAL": '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', "HIST": '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/>', "ARCH": '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>', "GAUGE": '<path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 13l3.5-3.5"/><circle cx="12" cy="13" r="1.2"/>'};
 const TL_IC = {
   toll: '<path d="M8 3L5 21M16 3l3 18"/><path d="M12 5v2.5M12 10.5v3M12 16.5V19"/>',
   park: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
@@ -407,9 +410,9 @@ function timeline(c) {
   const docDays = new Set(D.docs.filter(d => d.carId === c.id).map(d => d.from));
   (c.odo || []).filter(o => /^MOT/i.test(o.src || '') && !docDays.has(o.date)).forEach(o => ev.push({ t: 'mot', date: o.date, title: 'MOT', sub: km(o.km), cost: null, act: 'go-docs', id: 'mot' }));
   ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1)));
-  if (!ev.length) return `<div class="row-head"><h2>Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.')}`;
+  if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.')}`;
   const list = tlAll ? ev : ev.slice(0, 5);
-  return `<div class="row-head"><h2>Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
+  return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
     <button class="tl-row" data-act="${e.act}" data-id="${esc(e.id)}">
       <span class="tl-ic tl-${e.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[e.t] || TL_IC.tax}</svg></span>
       <span class="tl-main"><span class="tl-l1"><b>${esc(e.title)}</b><span class="tl-cost">${e.cost != null ? eur(e.cost) : ''}</span></span>${e.place ? `<small class="tl-place">${esc(e.place)}</small>` : ''}<small>${fmtD(e.date)}${e.sub ? ' · ' + esc(e.sub) : ''}</small></span>
@@ -436,9 +439,9 @@ function yearKm(c) {
 let ykAll = false;
 function yearBlock(c) {
   const all = yearKm(c);
-  if (!all.length) return `<div class="row-head"><h2 class="h-info">Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.');
+  if (!all.length) return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.');
   const max = Math.max(...all.map(y => y.v), 1), ys = ykAll ? all : all.slice(0, 5);
-  return `<div class="row-head"><h2 class="h-info">Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div><section class="card yk">${ys.map(y => `<div class="yk-row">
+  return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div><section class="card yk">${ys.map(y => `<div class="yk-row">
     <span class="yk-y">${y.y}</span>
     <span class="yk-bar"><i style="width:${Math.max(2, Math.round(y.v / max * 100))}%"${y.cur ? ' class="cur"' : ''}></i></span>
     <span class="yk-v">${y.approx ? '≈ ' : ''}${esc(km(y.v))}${y.from ? `<small>з ${fmtD(iso(new Date(y.from))).slice(0, 5)}</small>` : ''}</span></div>`).join('')}
@@ -468,9 +471,9 @@ function totalsBlock(c) {
     { t: 'fine', name: 'Штрафи', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'fine').map(x => x.cost)) },
     { t: 'other', name: 'Інше', v: sum(D.expenses.filter(x => x.carId === c.id && !['wash', 'tire', 'fine', 'parking', 'toll'].includes(x.type)).map(x => x.cost)) }
   ].filter(r => r.v > 0).sort((a, b) => b.v - a.v);
-  const total = sum(rows.map(r => r.v)); if (!total) return '<h2>Витрати за весь час</h2>' + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.');
+  const total = sum(rows.map(r => r.v)); if (!total) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.');
   const pct = v => total ? Math.round(v / total * 100) : 0;
-  return `<h2>Витрати за весь час</h2><section class="card tot">
+  return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2><section class="card tot">
     ${rows.map(r => `<button type="button" class="tot-row" data-act="tot-go" data-id="${r.t}">
       <span class="tl-ic tl-${r.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[r.t]}</svg></span>
       <span class="tot-main"><span class="tot-line"><b>${r.name}</b><span class="tot-pct">${pct(r.v)}%</span><span class="tot-v">${eur(r.v)}</span></span>
@@ -523,7 +526,7 @@ function recLine(r) {
 function recsBlock(c) {
   const open = D.recs.filter(r => r.carId === c.id && !r.done).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     closed = D.recs.filter(r => r.carId === c.id && r.done).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const head = `<div class="row-head"><h2>Рекомендації СТО</h2><button class="link" data-act="rec-new">+ Додати</button></div>`;
+  const head = `<div class="row-head"><h2 class="h-pic">${hIc('fuel', HI.CLIP)}Рекомендації СТО</h2><button class="link" data-act="rec-new">+ Додати</button></div>`;
   if (!open.length && !closed.length) return head + hint('Відкритих рекомендацій немає. Тут з’являться поради з СТО.') + '\n  ';
   return `${head}<section class="card tl recs-card">
     ${open.length ? open.map(recLine).join('') : '<p class="muted rec-none">Відкритих рекомендацій немає.</p>'}
@@ -567,18 +570,18 @@ function viewHistory() {
   return `${nextService(c)}
   ${recsBlock(c)}
   ${alignBlock(c)}
-  <h2>Історія обслуговування</h2>
+  <h2 class="h-pic">${hIc('svc', HI.HIST)}Історія обслуговування</h2>
   ${all.length ? `<div class="toolbar">
     <div class="chips-f">${['all', ...years].map(y => `<button class="fchip${yearF === y ? ' on' : ''}" data-act="year" data-id="${y}">${y === 'all' ? 'Усі роки' : y}</button>`).join('')}</div>
     <input type="search" id="q" placeholder="Пошук: фільтр салону, EKF118A, ланцюг…" value="${esc(query)}" aria-label="Пошук по історії" autocomplete="off">
   </div>` : ''}
   <div id="hres">${all.length ? body : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.')}</div>
-  <h2>Інтервал ТО</h2>
+  <h2 class="h-pic">${hIc('tax', HI.CAL)}Інтервал ТО</h2>
   <section class="card intv">
     <div class="intv-presets">${[5000, 7500, 10000, 15000].map(v => `<button class="fchip${(car().plan.find(p => p.id === 'oil') || {}).km === v ? ' on' : ''}" data-act="intv" data-id="${v}">${km(v)}</button>`).join('')}</div>
     <label class="inline">Свій інтервал <input type="number" id="intvIn" min="1000" step="500" inputmode="numeric" value="${esc((car().plan.find(p => p.id === 'oil') || {}).km ?? '')}"> км</label>
   </section>
-  <div class="row-head"><h2>Регламент ТО</h2><button class="link" data-act="plan-new">+ Додати роботу</button></div>
+  <div class="row-head"><h2 class="h-pic">${hIc('mot', HI.LIST)}Регламент ТО</h2><button class="link" data-act="plan-new">+ Додати роботу</button></div>
   ${car().plan.length ? `<section class="card">${car().plan.map(p => `<button class="plan-row" data-act="plan-edit" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>${[p.km ? km(p.km) : '', p.months ? p.months + ' міс' : ''].filter(Boolean).join(' / ')}</span></button>`).join('')}
     <small>Що настане раніше — кілометри чи місяці.</small></section>` : hint('Додай роботи, які робиш на ТО: масло, фільтри, свічки… Для кожної вкажи інтервал у км або місяцях — нагадування прийде за тим, що настане раніше.')}`;
 }
@@ -694,7 +697,7 @@ function fuelStatsList(c, from, to) {
 }
 function costCard(c) {
   const y = yearStats(c), f = y ? y.fuel : fuelStats(c);
-  const title = `<div class="row-head"><h2 class="h-info">Статистика за рік<button class="info-i" data-act="stat-info" aria-label="Як рахується статистика"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>`;
+  const title = `<div class="row-head"><h2 class="h-info h-pic">${hIc('mot', HI.GAUGE)}Статистика за рік<button class="info-i" data-act="stat-info" aria-label="Як рахується статистика"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>`;
   if ((!y || y.perKm == null) && f.per100 == null) return title + hint('Додай ТО, заправки чи пробіг — тут з’явиться вартість кілометру та витрата пального за рік.');
   const cons = f.per100 == null ? '—' : f.per100.toLocaleString(LOC(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '<small> л/100 км</small>';
   return `${title}<section class="card cost"><div class="cost-main">
@@ -718,7 +721,7 @@ function statInfo(c) {
 /* динаміка ціни літра по заправках */
 function priceChart(c) {
   const pts = fuelOf(c).filter(f => f.date && +f.price > 0).map(f => ({ t: Date.parse(f.date), p: +f.price, d: f.date }));
-  if (pts.length < 2) return `<h2>Ціна пального</h2>` + hint('Після двох заправок з ціною за літр тут з’явиться графік, як змінюється ціна.');
+  if (pts.length < 2) return `<h2 class="h-pic">${hIc('park', '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/>')}Ціна пального</h2>` + hint('Після двох заправок з ціною за літр тут з’явиться графік, як змінюється ціна.');
   const W = 320, H = 150, L = 8, R = 8, T = 16, B = 22;
   let t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 === t0) t1 = t0 + 864e5;
   let lo = Math.min(...pts.map(x => x.p)), hi = Math.max(...pts.map(x => x.p)); const pad = Math.max((hi - lo) * .25, .02); lo -= pad; hi += pad;
@@ -729,7 +732,7 @@ function priceChart(c) {
   const mn = Math.min(...pts.map(x => x.p)), mx = Math.max(...pts.map(x => x.p));
   const avg = pts.reduce((a, x) => a + x.p, 0) / pts.length;
   const fmtS = d => { const x = parseD(d); return x ? `${String(x.getDate()).padStart(2, '0')}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getFullYear()).slice(2)}` : ''; };
-  return `<h2>Ціна пального</h2><section class="card pchart">
+  return `<h2 class="h-pic">${hIc('park', '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/>')}Ціна пального</h2><section class="card pchart">
     <div class="pc-head"><div><small>Остання</small><b>${fmtCur(last, 3)}</b></div><div class="pc-ch ${diff > 0.0005 ? 'up' : diff < -0.0005 ? 'down' : ''}">${diff > 0.0005 ? '▲' : diff < -0.0005 ? '▼' : '='} ${fmtCur(Math.abs(diff), 3)} <small>(${pct > 0 ? '+' : ''}${pct.toFixed(1).replace('.', ',')}%)</small></div></div>
     <svg class="pc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік ціни пального">
       <defs><linearGradient id="pcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
@@ -753,7 +756,7 @@ function viewFuel() {
     const span = sorted.slice(j + 1, i + 1), d = x.km - sorted[j].km; if (!(d > 0)) return null;
     const L = span.reduce((a, y) => a + (+y.liters || 0), 0), E = span.reduce((a, y) => a + (+y.total || 0), 0);
     return { d: dPrev, l100: L ? L / d * 100 : null, eurKm: E ? E / d : null, span: d !== dPrev ? d : null }; };
-  return `<div class="row-head"><h2>Статистика</h2><button class="link" data-act="fuel-new">+ Заправка</button></div>
+  return `<div class="row-head"><h2 class="h-pic">${hIc('mot', '<path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 13l3.5-3.5"/><circle cx="12" cy="13" r="1.2"/>')}Статистика</h2><button class="link" data-act="fuel-new">+ Заправка</button></div>
   <section class="card stats4">
     <button class="st-tank" data-act="tank-edit"><small>Об'єм бака</small><b${tank ? '' : ' class="st-set"'}>${tank ? n1(tank, 0) + ' л' : `Вказати<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`}</b></button>
     <div><small>Середня витрата</small><b>${f.per100 == null ? '—' : n1(f.per100) + ' л/100 км'}</b></div>
@@ -763,7 +766,7 @@ function viewFuel() {
   </section>
   ${!list.length ? hint('Додай першу заправку — тут з’являться середня витрата, ціна кілометру й запас ходу.') : `<p class="muted small">${f.exact ? 'Середня витрата рахується між першою й останньою заправкою до повного бака.' : 'Поки витрата приблизна. Щоб була точною, потрібні хоча б дві заправки з галочкою «до повного бака».'}</p>`}
   ${priceChart(c)}
-  ${list.length ? `<div class="row-head"><h2>Хронологія заправок</h2><button class="link" data-act="fuel-new">+ Заправка</button></div><div class="fl">${list.map(x => { const sg = seg(x);
+  ${list.length ? `<div class="row-head"><h2 class="h-pic">${hIc('fuel', TL_IC.fuel)}Заправки</h2><button class="link" data-act="fuel-new">+ Заправка</button></div><div class="fl">${list.map(x => { const sg = seg(x);
     const cls = sg && sg.l100 != null && f.per100 != null ? (sg.l100 <= f.per100 * 1.05 ? 'good' : 'bad') : '';
     const L = x.liters != null ? n1(+x.liters, 2) + ' л' : '', P = x.price != null ? fmtCur(+x.price, 3) + '/л' : '';
     const eco = [sg && sg.l100 != null ? `<span class="${cls}">${n1(sg.l100)} л/100 км${sg.span ? ' <small class="fl-span">за ' + esc(km(sg.span)) + '</small>' : ''}</span>` : '', sg && sg.eurKm != null ? `<span>${esc(cents(sg.eurKm))}/км</span>` : ''].filter(Boolean);
@@ -876,8 +879,8 @@ let archOpen = false;
 function viewDocs() {
   const c = car(), isExp = d => d.to && daysTo(d.to) < 0, gs = docGroups(c).filter(g => !isExp(g.all[0]));
   const arch = D.docs.filter(d => d.carId === c.id && isExp(d)).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
-  const archBlk = arch.length ? `<h2>Архів</h2><section class="card tl arch-card">${(archOpen ? arch : arch.slice(0, 5)).map(d => `<button class="tl-row arch-row" data-act="doc-open" data-id="${esc(d.id)}"><span class="tl-main"><b>${esc(docTitle(d))}</b><small>діяв до ${fmtD(d.to)}${d.number ? ' · ' + esc(d.number) : ''}</small></span><span class="tl-sum">${d.cost != null ? eur(d.cost) : ''}</span></button>`).join('')}${arch.length > 5 ? `<button class="link more" data-act="arch-toggle">${archOpen ? 'Згорнути' : `Показати всі (${arch.length})`}</button>` : ''}</section>` : '';
-  const head = '<div class="row-head"><h2>Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>';
+  const archBlk = arch.length ? `<h2 class="h-pic">${hIc('other', HI.ARCH)}Архів</h2><section class="card tl arch-card">${(archOpen ? arch : arch.slice(0, 5)).map(d => `<button class="tl-row arch-row" data-act="doc-open" data-id="${esc(d.id)}"><span class="tl-main"><b>${esc(docTitle(d))}</b><small>діяв до ${fmtD(d.to)}${d.number ? ' · ' + esc(d.number) : ''}</small></span><span class="tl-sum">${d.cost != null ? eur(d.cost) : ''}</span></button>`).join('')}${arch.length > 5 ? `<button class="link more" data-act="arch-toggle">${archOpen ? 'Згорнути' : `Показати всі (${arch.length})`}</button>` : ''}</section>` : '';
+  const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-tax h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.tax}</svg></span>Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>`;
   if (!gs.length) return head + hint('Додай документ — страховку, техогляд, дорожній податок чи будь-який інший. Назву вкажеш сам.') + archBlk;
   return head + gs.map(t => { const all = t.all, d = all[0], st = docStatus(d), dl = daysTo(d.to);
     return `<button class="card doc doc-c" id="doc-${esc(t.key)}" data-act="doc-open" data-id="${esc(d.id)}">
@@ -1069,7 +1072,7 @@ function tireDetail(t) {
 }
 function tiresBlock(c) {
   const all = c.tires || [], cur = all.find(t => !t.removedDate && !t.stored), stored = all.find(t => !t.removedDate && t.stored), now = curKm(c);
-  const head = `<div class="row-head"><h2>Шини</h2><button class="link" data-act="tire-new">+ Додати</button></div>`;
+  const head = `<div class="row-head"><h2 class="h-pic">${hIc('tire', TL_IC.tire)}Шини</h2><button class="link" data-act="tire-new">+ Додати</button></div>`;
   if (!cur && !stored) return head + hint('Додай шини, які стоять зараз: марку, розмір, сезон і рік з DOT-коду. Тут буде видно пробіг на них і вік.');
   /* історія: усі періоди, коли комплекти стояли на авто */
   const hist = all.filter(t => t.removedDate).map(t => ({ t, from: [t.date, ...(t.periods || []).map(p => p.from)].filter(Boolean).sort()[0], to: t.removedDate, kmT: tireKm(t, now) }))
@@ -1094,7 +1097,7 @@ function alignList(c) {
 let alOpen = false;
 function alignBlock(c) {
   const list = alignList(c);
-  const head = '<div class="row-head"><h2>Розвал-сходження</h2><button class="link" data-act="align-new">+ Додати</button></div>';
+  const head = `<div class="row-head"><h2 class="h-pic">${hIc('align', TL_IC.align)}Розвал-сходження</h2><button class="link" data-act="align-new">+ Додати</button></div>`;
   if (!list.length) return head + hint('Тут з’явиться останній розвал-сходження: дата підтягнеться з накладної ТО або додай вручну.');
   const s = list[0], d = Math.floor((Date.now() - Date.parse(s.date)) / 864e5);
   const ago = d < 1 ? 'сьогодні' : d < 31 ? d + ' дн. тому' : d < 365 ? Math.round(d / 30.4) + ' міс тому' : (d / 365.25).toFixed(1).replace('.', ',') + ' р. тому';
@@ -1160,7 +1163,7 @@ function viewCar() {
   const odoAll = odoList(c), edI = odoEditable(c);
   const odo = odoShowAll ? odoAll : odoAll.slice(0, 6);
   return `
-  <h2>Мої авто</h2>
+  <div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-svc h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><circle cx="7" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg></span>Мої авто</h2></div>
   <div class="cars">${D.cars.map(x => `<div class="car-pill${x.id === c.id ? ' on' : ''}" data-act="car-pick" data-id="${esc(x.id)}" role="button" tabindex="0">
       <span class="cp-txt"><b>${esc(carName(x))}</b><small>${esc([x.year, x.plate].filter(Boolean).join(' · '))}</small></span>
       <button class="cp-edit" data-act="car-edit" data-id="${esc(x.id)}" aria-label="Редагувати авто"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
@@ -1175,7 +1178,8 @@ function viewCar() {
 const listOpen = {};
 function expBlock(c, type, title, ic, act, hintTxt) {
   const list = D.expenses.filter(x => x.carId === c.id && x.type === type).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const head = `<div class="row-head"><h2>${title}</h2><button class="link" data-act="${act}">+ Додати</button></div>`;
+  /* ТЕСТ: векторна іконка біля заголовка (прибрати після тесту) */
+  const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-${ic} h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>${title}</h2><button class="link" data-act="${act}">+ Додати</button></div>`;
   if (!list.length) return head + hint(hintTxt);
   const one = { fine: 'Штраф', parking: 'Паркінг', toll: 'Плата за дорогу' }[type], open = listOpen[type];
   const rows = (open ? list : list.slice(0, 5)).map(x => `<button class="tl-row" data-act="exp-edit" data-id="${esc(x.id)}">
@@ -1227,7 +1231,7 @@ const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 
 const agoTxt = date => { const d = Math.floor((Date.now() - Date.parse(date)) / 864e5); return d < 1 ? 'сьогодні' : d < 31 ? d + ' дн. тому' : d < 365 ? Math.round(d / 30.4) + ' міс тому' : (d / 365.25).toFixed(1).replace('.', ',') + ' р. тому'; };
 function washBlock(c) {
   const list = D.expenses.filter(x => x.carId === c.id && x.type === 'wash').map(x => ({ ...x, price: x.cost })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const head = '<div class="row-head"><h2>Мийки</h2><button class="link" data-act="wash-new">+ Додати</button></div>';
+  const head = `<div class="row-head"><h2 class="h-pic">${hIc('wash', TL_IC.wash)}Мийки</h2><button class="link" data-act="wash-new">+ Додати</button></div>`;
   if (!list.length) return head + hint('Записуй мийки — тут буде видно, коли була остання, скільки разів цього року і скільки на це пішло.');
   const y = String(new Date().getFullYear()), yl = list.filter(w => (w.date || '').startsWith(y)), ys = yl.reduce((a, w) => a + (w.price || 0), 0);
   const rows = (washOpen ? list : list.slice(0, 5)).map(w => `<button class="tl-row" data-act="wash-open" data-id="${esc(w.id)}">
@@ -1238,11 +1242,11 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.2.3 · альфа';
+const APP_VER = '0.2.4 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
-  return `<h2>Про додаток</h2><section class="card about">
+  return `<h2 class="h-pic"><span class="tl-ic tl-other h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></span>Про додаток</h2><section class="card about">
     <div class="about-head"><img src="icons/icon-192.png?v=2" alt=""><div><b>CarLOG</b><small>Облік авто: ТО, пальне, документи й витрати</small></div></div>
     <dl class="kv kv-lines"><dt>Версія</dt><dd>${APP_VER}</dd><dt>Дані</dt><dd><a class="dev-l" href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Політика конфіденційності</span></a></dd>${inst}
       <dt>Автор</dt><dd><a class="dev-l" href="https://t.me/oprylipko" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.2M21 4l-3.5 16-6.6-5.3M21 4L9 13.2v5.3l2.9-3.6"/></svg><span>@oprylipko</span></a><a class="dev-l" href="mailto:olexandr.prylipko@gmail.com" data-act="copy-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><span>olexandr.prylipko@<wbr>gmail.com</span></a></dd></dl></section>`;
@@ -1582,10 +1586,11 @@ function carDelSheet(c) {
     if (assetsApi && assetsApi.delete) for (const id of new Set(blobs)) if (!used.has(id)) { try { await assetsApi.delete(id); } catch (e) {} } setActive(D.cars.find(x => x.id !== c.id)?.id || ''); if (!D.cars.filter(x => x.id !== c.id).length) go('home'); else render(); });
 }
 function settingsSheet() {
-  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}</section>${D.cars.length ? '' : installHint()}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setTheme"><span>Тема</span><b>${({ system: 'Як у системі', light: 'Світла', dark: 'Темна' })[window.THEME ? window.THEME() : 'system']}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}</section>${D.cars.length ? '' : installHint()}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('[data-act=copy-mail]')?.addEventListener('click', actHandler);
     el.querySelector('#setCur').onclick = () => curSheet();
     el.querySelector('#setLang').onclick = () => langSheet();
+    el.querySelector('#setTheme').onclick = () => themeSheet();
     el.querySelector('#setAcc')?.addEventListener('click', accountSheet);
     el.querySelector('#setAi')?.addEventListener('click', aiSheet);
     el.querySelector('#setBak')?.addEventListener('click', backupSheet);
@@ -1676,6 +1681,16 @@ function backupSheet() {
   });
 }
 const LANGS = [{ code: 'uk', tag: 'UA', name: 'Українська' }, { code: 'en', tag: 'EN', name: 'English' }];
+const THEMES = [
+  { code: 'system', name: 'Як у системі', ico: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>' },
+  { code: 'light', name: 'Світла', ico: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
+  { code: 'dark', name: 'Темна', ico: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>' }];
+function themeSheet() {
+  const now = window.THEME ? window.THEME() : 'system';
+  sheet(`<h3>Тема</h3><div class="cur-list">${THEMES.map(x => `<button type="button" class="cur-opt theme-opt${x.code === now ? ' on' : ''}" data-code="${x.code}"><span class="cur-sym"><svg viewBox="0 0 24 24" aria-hidden="true">${x.ico}</svg></span><span>${x.name}</span></button>`).join('')}</div><div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
+    el.querySelectorAll('.theme-opt').forEach(b => b.onclick = () => { window.setTheme(b.dataset.code); el.querySelectorAll('.theme-opt').forEach(o => o.classList.toggle('on', o === b)); });
+  });
+}
 function langSheet() {
   sheet(`<h3>Мова</h3><div class="cur-list">${LANGS.map(x => `<button type="button" class="cur-opt${x.code === window.LANG ? ' on' : ''}" data-code="${x.code}"><span class="cur-sym">${x.tag}</span><span>${x.name}</span></button>`).join('')}</div><div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Скасувати</button></div>`, el => {
     el.querySelectorAll('.cur-opt').forEach(b => b.onclick = () => { if (b.dataset.code === window.LANG) return close(); try { sessionStorage.setItem('mojeavto.afterLang', '1'); } catch (e) {} window.setLang(b.dataset.code); });
