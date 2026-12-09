@@ -18,8 +18,10 @@
     async delete(id) { await tx('readwrite', s => s.delete(id)); },
     async get(id) { return tx('readonly', s => s.get(id)); },
     async keys() { return tx('readonly', s => s.getAllKeys()); },
-    async list() { const k = await assets.keys(); return { assets: k.map(id => ({ id })), usage: {} }; }
+    async list() { const k = await assets.keys(); return { assets: k.map(id => ({ id })), usage: {} }; },
+    async put(id, blob) { await tx('readwrite', s => s.put({ blob, type: blob.type }, id)); }
   };
+  window.CarlogAssets = assets;
 
   const KEY = 'carlog.geminiKey', MODEL = 'carlog.geminiModel';
   const b64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(blob); });
@@ -57,7 +59,7 @@
     async import(file) {
       const j = JSON.parse(await file.text()); if (!j || j.app !== 'CarLOG' || !j.data) throw new Error('bad file');
       for (const [id, u] of Object.entries(j.blobs || {})) { const blob = await fromDataURL(u); await tx('readwrite', s => s.put({ blob, type: blob.type }, id)); }
-      localStorage.setItem(LKEY, JSON.stringify(j.data));
+      localStorage.setItem(LKEY, JSON.stringify(j.data)); window.CarlogCloud?.afterImport();
       if (j.data.cars?.[0] && !j.data.cars.some(c => c.id === localStorage.getItem('mojeavto.active'))) localStorage.setItem('mojeavto.active', j.data.cars[0].id);
       return Object.keys(j.blobs || {}).length;
     }

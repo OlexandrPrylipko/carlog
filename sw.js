@@ -1,6 +1,6 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612090112';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'manifest.webmanifest',
+const CACHE = 'carlog-v202612091510';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'cloud.js', 'supabase.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'empty.jpg', 'empty-svc.jpg', 'empty-fuel.jpg', 'empty-care.jpg', 'empty-misc.jpg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

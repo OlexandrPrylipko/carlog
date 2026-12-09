@@ -1,0 +1,203 @@
+/* CarLOG: вхід і синхронізація через Supabase.
+   Без входу застосунок працює як раніше — локально на пристрої.
+   Після входу claude.use('db') повертає хмарну базу з тим самим API, що в артефакті:
+   collection(col).onSnapshot / doc(id).set / doc(id).delete і doc('meta/settings').
+   Дані кешуються локально (працює офлайн), зміни чекають у черзі й відправляються, щойно є мережа. */
+(() => {
+  if (!window.supabase || !window.claude) return;
+  const SB_URL = 'https://sexavqoshntqwspwkaen.supabase.co';
+  const SB_KEY = 'sb_publishable__IqVd3yBhEPmeHCcaMQrQw_2GxOZUxX';
+  const sb = window.supabase.createClient(SB_URL, SB_KEY, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
+  const COLS = ['cars', 'services', 'recs', 'docs', 'fuel', 'expenses'];
+  const LKEY = 'mojeavto.v1', CK = 'carlog.cloud.cache', QK = 'carlog.cloud.queue', UPK = 'carlog.cloud.up', SYNCK = 'carlog.cloud.since';
+  const migKey = u => 'carlog.cloud.migrated.' + u;
+  const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  const assets = window.CarlogAssets;
+
+  let user = null;
+  const ready = (async () => {
+    try { const { data } = await sb.auth.getSession(); user = data.session?.user || null; } catch (e) { user = null; }
+    if (/[?&](code|error)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+    return user;
+  })();
+  sb.auth.onAuthStateChange((ev, s) => { const was = user?.id; user = s?.user || null;
+    if (ev === 'SIGNED_IN' && !was && user) location.reload(); });
+
+  /* ---------- стан ---------- */
+  let cache = ls.get(CK, { recs: {} });          // recs: {'col/id': {col,id,car_id,data,deleted,updated_at}}
+  let queue = ls.get(QK, []);                     // [{col,id,car_id,data,deleted}]
+  const uploaded = new Set(ls.get(UPK, []));
+  const saveCache = () => ls.set(CK, cache), saveQueue = () => ls.set(QK, queue);
+  const subs = {}; let settingsSub = null;
+  const listeners = new Set();
+  let status = { pending: queue.length, online: navigator.onLine, error: null };
+  const notify = () => { status.pending = queue.length; listeners.forEach(f => { try { f(status); } catch (e) {} }); };
+
+  const rows = col => Object.values(cache.recs).filter(r => r.col === col && !r.deleted);
+  const snap = (col, fromCache) => ({ docs: rows(col).map(r => ({ id: r.id, data: () => JSON.parse(JSON.stringify(r.data)) })), metadata: { fromCache } });
+  const emit = (col, fromCache = false) => {
+    if (col === 'settings') { if (settingsSub) { const r = user && cache.recs['settings/' + user.id]; settingsSub({ exists: !!(r && !r.deleted), data: () => JSON.parse(JSON.stringify(r?.data || {})), metadata: { fromCache } }); } }
+    else (subs[col] || []).forEach(f => f(snap(col, fromCache)));
+    mirror();
+  };
+  const emitAll = fromCache => { COLS.forEach(c => emit(c, fromCache)); emit('settings', fromCache); };
+  // локальна копія у звичному форматі — для резервної копії й роботи без входу
+  let mt = 0; const mirror = () => { clearTimeout(mt); mt = setTimeout(() => {
+    const o = {}; COLS.forEach(c => o[c] = rows(c).map(r => ({ ...r.data, id: r.id })));
+    const s = user && cache.recs['settings/' + user.id]; if (s) o.settings = s.data;
+    ls.set(LKEY, o); }, 300); };
+
+  /* ---------- файли: шлях у сховищі <car_id>/<file_id> ---------- */
+  const refs = (col, id, data) => {
+    const car = col === 'cars' ? id : data?.carId, ids = [];
+    (data?.files || []).forEach(f => f?.id && ids.push(f.id)); if (data?.photoId) ids.push(data.photoId);
+    (data?.gallery || []).forEach(g => g?.id && ids.push(g.id));
+    return { car, ids };
+  };
+  const fileCar = {};
+  let localKeys = null; const haveLocal = async id => { if (!localKeys) { try { localKeys = new Set(await assets.keys()); } catch (e) { localKeys = new Set(); } } return localKeys.has(id); };
+  const upQ = [], downQ = []; let upBusy = false, downBusy = 0;
+  const queueFiles = (col, id, data, dir) => { const { car, ids } = refs(col, id, data); if (!car) return;
+    for (const f of ids) { fileCar[f] = car; (dir === 'up' ? upQ : downQ).push({ car, f, col }); } dir === 'up' ? pumpUp() : pumpDown(); };
+  async function pumpUp() {
+    if (upBusy || !user || !navigator.onLine) return; upBusy = true;
+    try { while (upQ.length) { const { car, f } = upQ[0];
+      if (uploaded.has(f)) { upQ.shift(); continue; }
+      const v = await assets.get(f).catch(() => null);
+      if (v?.blob) { const { error } = await sb.storage.from('files').upload(`${car}/${f}`, v.blob, { upsert: true, contentType: v.type || v.blob.type });
+        if (error && !/exists|Duplicate/i.test(error.message || '')) break; }
+      uploaded.add(f); ls.set(UPK, [...uploaded]); upQ.shift(); } } catch (e) {}
+    upBusy = false;
+  }
+  async function pumpDown() {
+    while (downQ.length && downBusy < 3 && user && navigator.onLine) {
+      const { car, f, col } = downQ.shift(); if (await haveLocal(f)) continue; downBusy++;
+      (async () => { try { const { data, error } = await sb.storage.from('files').download(`${car}/${f}`);
+        if (!error && data) { await assets.put(f, data); localKeys?.add(f); uploaded.add(f); ls.set(UPK, [...uploaded]); emit(col); } } catch (e) {}
+        downBusy--; pumpDown(); })();
+    }
+  }
+
+  /* ---------- запис ---------- */
+  const apply = r => { const k = r.col + '/' + r.id, old = cache.recs[k];
+    if (old?.updated_at && r.updated_at && old.updated_at > r.updated_at && !r._local) return false;
+    cache.recs[k] = { col: r.col, id: r.id, car_id: r.car_id ?? null, data: r.data || {}, deleted: !!r.deleted, updated_at: r.updated_at || old?.updated_at || null }; return true; };
+  const pendingKeys = () => new Set(queue.map(q => q.col + '/' + q.id));
+  function write(col, id, data, deleted = false) {
+    const car_id = col === 'cars' ? null : col === 'settings' ? null : (data?.carId ?? null);
+    const op = { col, id, car_id, data: data || {}, deleted };
+    queue = queue.filter(q => !(q.col === col && q.id === id)); queue.push(op); saveQueue();
+    apply({ ...op, updated_at: new Date().toISOString(), _local: true }); saveCache(); emit(col);
+    if (!deleted) queueFiles(col, id, data, 'up');
+    flush(); notify();
+  }
+  let flushing = false;
+  async function flush() {
+    if (flushing || !user || !navigator.onLine || !queue.length) return; flushing = true;
+    try {
+      // авто першими: без них записи з car_id не пройдуть перевірку доступу
+      const order = [...queue].sort((a, b) => (a.col === 'cars' ? 0 : 1) - (b.col === 'cars' ? 0 : 1));
+      for (let i = 0; i < order.length; i += 200) {
+        const batch = order.slice(i, i + 200).map(({ col, id, car_id, data, deleted }) => ({ col, id, car_id, data, deleted }));
+        const cars = batch.filter(b => b.col === 'cars'), rest = batch.filter(b => b.col !== 'cars');
+        for (const part of [cars, rest]) { if (!part.length) continue;
+          const { error } = await sb.from('records').upsert(part, { onConflict: 'col,id' });
+          if (error) throw error;
+          const done = new Set(part.map(p => p.col + '/' + p.id)); queue = queue.filter(q => !done.has(q.col + '/' + q.id)); saveQueue(); }
+      }
+      status.error = null;
+    } catch (e) { status.error = e?.message || String(e); }
+    flushing = false; notify(); pumpUp();
+  }
+
+  /* ---------- читання ---------- */
+  async function pull() {
+    if (!user || !navigator.onLine) return false;
+    const since = ls.get(SYNCK, null); let from = 0, max = since; const pend = pendingKeys(); const touched = new Set();
+    try {
+      for (;;) { let q = sb.from('records').select('col,id,car_id,data,deleted,updated_at').order('updated_at', { ascending: true }).range(from, from + 999);
+        if (since) q = q.gt('updated_at', since);
+        const { data, error } = await q; if (error) throw error;
+        for (const r of data) { if (!pend.has(r.col + '/' + r.id)) { apply(r); touched.add(r.col); if (!r.deleted) queueFiles(r.col, r.id, r.data, 'down'); } if (!max || r.updated_at > max) max = r.updated_at; }
+        if (data.length < 1000) break; from += 1000; }
+      if (max) ls.set(SYNCK, max); saveCache(); status.error = null; return touched;
+    } catch (e) { status.error = e?.message || String(e); return false; }
+  }
+  function live() {
+    sb.channel('records-live').on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, p => {
+      const r = p.new && p.new.col ? p.new : null; if (!r || pendingKeys().has(r.col + '/' + r.id)) return;
+      if (apply(r)) { saveCache(); emit(r.col); if (!r.deleted) queueFiles(r.col, r.id, r.data, 'down'); }
+      if (r.updated_at > (ls.get(SYNCK, '') || '')) ls.set(SYNCK, r.updated_at);
+    }).subscribe();
+  }
+
+  /* ---------- перший вхід: локальні дані → хмара ---------- */
+  function migrate() {
+    if (ls.get(migKey(user.id), false)) return;
+    const loc = ls.get(LKEY, null); ls.set(migKey(user.id), true);
+    if (!loc) return;
+    const sfx = '-' + user.id.replace(/-/g, '').slice(0, 10);
+    const map = {}; COLS.forEach(c => (loc[c] || []).forEach(o => { if (o?.id && String(o.id).length < 16) map[o.id] = o.id + sfx; }));
+    const m = v => map[v] || v;
+    const act = localStorage.getItem('mojeavto.active'); if (act && map[act]) localStorage.setItem('mojeavto.active', map[act]);
+    for (const c of COLS) for (const o of loc[c] || []) { if (!o?.id) continue;
+      const { id, ...d } = o; if (d.carId) d.carId = m(d.carId);
+      if (Array.isArray(d.alignHidden)) d.alignHidden = d.alignHidden.map(m);
+      write(c, m(id), d); }
+    if (loc.settings) write('settings', user.id, loc.settings);
+  }
+
+  /* ---------- API, як у claude.use('db') ---------- */
+  const api = {
+    collection: col => ({
+      onSnapshot(cb, err) { (subs[col] = subs[col] || []).push(cb); setTimeout(() => cb(snap(col, false))); return () => { subs[col] = subs[col].filter(f => f !== cb); }; },
+      doc: id => ({ set: async body => write(col, id, JSON.parse(JSON.stringify(body))), delete: async () => { const r = cache.recs[col + '/' + id]; write(col, id, r?.data || {}, true); } })
+    }),
+    doc(path) { if (path !== 'meta/settings') throw new Error('unknown doc ' + path);
+      return { onSnapshot(cb) { settingsSub = cb; setTimeout(() => emit('settings', false)); return () => { settingsSub = null; }; },
+        set: async body => write('settings', user.id, JSON.parse(JSON.stringify(body))) }; }
+  };
+
+  let started = false;
+  async function start() {
+    if (started) return api; started = true;
+    migrate();
+    const t = await pull(); if (t) emitAll(false);
+    live(); flush(); pumpUp();
+    // при поверненні в застосунок — догнати зміни з інших пристроїв
+    document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { flush(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); } });
+    addEventListener('online', async () => { status.online = true; flush(); pumpUp(); pumpDown(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); });
+    addEventListener('offline', () => { status.online = false; notify(); });
+    setInterval(flush, 30000);
+    return api;
+  }
+
+  const prevUse = window.claude.use;
+  window.claude.use = async name => {
+    if (name === 'db') { await ready; return user ? start() : null; }
+    if (name === 'assets') { const a = await prevUse(name); return { ...a, async delete(id) { await a.delete(id); localKeys?.delete(id); const car = fileCar[id];
+      if (car && user) { try { await sb.storage.from('files').remove([`${car}/${id}`]); } catch (e) {} } } }; }
+    return prevUse(name);
+  };
+
+  window.CarlogCloud = {
+    ready, status: () => status, onStatus(f) { listeners.add(f); return () => listeners.delete(f); },
+    user: () => user,
+    async signIn() {
+      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+      if (error) throw error;
+    },
+    async signOut() {
+      await sb.auth.signOut().catch(() => {});
+      [CK, QK, UPK, SYNCK, LKEY].forEach(ls.del);
+      try { await new Promise(ok => { const r = indexedDB.deleteDatabase('carlog'); r.onsuccess = r.onerror = r.onblocked = () => ok(); }); } catch (e) {}
+      location.reload();
+    },
+    // після «Відновити з файлу» дані з файлу дольються в хмару
+    afterImport() { if (user) { ls.del(migKey(user.id)); ls.del(CK); ls.del(SYNCK); } },
+    flush, pull
+  };
+})();

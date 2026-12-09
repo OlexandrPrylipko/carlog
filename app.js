@@ -1238,7 +1238,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = 'альфа · грудень 2026';
+const APP_VER = '0.2.0 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1582,10 +1582,11 @@ function carDelSheet(c) {
     if (assetsApi && assetsApi.delete) for (const id of new Set(blobs)) if (!used.has(id)) { try { await assetsApi.delete(id); } catch (e) {} } setActive(D.cars.find(x => x.id !== c.id)?.id || ''); if (!D.cars.filter(x => x.id !== c.id).length) go('home'); else render(); });
 }
 function settingsSheet() {
-  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}</section>${D.cars.length ? '' : installHint()}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}</section>${D.cars.length ? '' : installHint()}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('[data-act=copy-mail]')?.addEventListener('click', actHandler);
     el.querySelector('#setCur').onclick = () => curSheet();
     el.querySelector('#setLang').onclick = () => langSheet();
+    el.querySelector('#setAcc')?.addEventListener('click', accountSheet);
     el.querySelector('#setAi')?.addEventListener('click', aiSheet);
     el.querySelector('#setBak')?.addEventListener('click', backupSheet);
     el.querySelector('#setMove')?.addEventListener('click', moveSheet);
@@ -1631,6 +1632,25 @@ function moveSheet() {
         else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }
         b.textContent = 'Зберегти файл'; toast('Файл готовий'); }
       catch (e) { b.textContent = 'Зберегти файл'; toast('Не вдалося зібрати файл'); } };
+  });
+}
+/* PWA: вхід і синхронізація між пристроями */
+function accountSheet() {
+  const C = window.CarlogCloud, u = C.user();
+  const st = () => { const x = C.status(); return !x.online ? 'Немає мережі — зміни відправляться пізніше' : x.pending ? `Відправляю зміни (${x.pending})…` : x.error ? 'Не вдалося синхронізувати — спробую ще раз' : 'Усе збережено в хмарі'; };
+  if (!u) return sheet(`<h3>Акаунт</h3>
+    <p class="muted small">Увійди, щоб дані зберігались у хмарі й були однакові на телефоні, комп'ютері та в сім'ї. Усе, що вже є на цьому пристрої, перенесеться автоматично.</p>
+    <div class="bak-acts"><button type="button" class="att-add g-btn" id="accIn"><svg viewBox="0 0 24 24" aria-hidden="true" class="g-ico"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Увійти через Google</button></div>
+    <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
+    el.querySelector('#accIn').onclick = async () => { const b = el.querySelector('#accIn'); b.disabled = true; b.lastChild.textContent = 'Відкриваю Google…';
+      try { await C.signIn(); } catch (e) { b.disabled = false; b.lastChild.textContent = 'Увійти через Google'; toast('Не вдалося почати вхід'); } };
+  });
+  sheet(`<h3>Акаунт</h3>
+    <dl class="kv"><dt>Пошта</dt><dd>${esc(u.email || '—')}</dd><dt>Синхронізація</dt><dd id="accSt">${esc(st())}</dd></dl>
+    <p class="muted small">Дані зберігаються в хмарі й оновлюються на всіх пристроях, де ти увійшов цим акаунтом. Фото й накладні також синхронізуються.</p>
+    <div class="actions"><button type="button" class="btn danger" id="accOut">Вийти</button><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
+    const off = C.onStatus(() => { const d = el.querySelector('#accSt'); if (d) d.textContent = st(); else off(); });
+    el.querySelector('#accOut').onclick = () => confirmBox($('#modal'), C.status().pending ? 'Ще не всі зміни відправлені в хмару — після виходу вони пропадуть. Вийти?' : 'Вийти з акаунта? Дані залишаться в хмарі, а з цього пристрою зникнуть.', () => C.signOut(), 'Вийти');
   });
 }
 /* PWA: резервна копія — усі дані й файли в одному файлі */
