@@ -973,3 +973,27 @@ form.fs-photo .actions .fs-to-photo{display:none}
 .about .kv.kv-lines{border-bottom:0;margin-bottom:0}.about .kv-lines>dt:last-of-type,.about .kv-lines>dd:last-of-type{border-bottom:0!important;padding-bottom:2px}
 .bak-acts{display:grid;gap:10px;margin:14px 0 6px}
 .g-btn{display:flex;gap:10px;align-items:center;justify-content:center}.g-ico{width:20px;height:20px;flex:none}
+
+@media(min-width:1000px){
+  .brand img{width:34px;height:34px;border-radius:9px;flex:none}
+  /* на десктопі налаштування доступні з будь-якого екрана */
+  .set-btn[hidden]{display:grid}
+  .top .set-btn{margin-left:auto}.top .car-switch+.set-btn{margin-left:10px}
+}
+
+.top h1{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.acc-card{display:flex;align-items:center;gap:14px;margin:14px 0 12px;padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.acc-av{width:48px;height:48px;border-radius:50%;flex:none;object-fit:cover}
+.acc-ini{display:grid;place-items:center;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:20px}
+.acc-who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.acc-who b{font-size:17px}.acc-who span{color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-sync{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.acc-sync i{width:10px;height:10px;border-radius:50%;flex:none;background:#3fb27f;box-shadow:0 0 0 4px color-mix(in srgb,#3fb27f 22%,transparent)}
+.acc-sync[data-k=busy] i{background:#e0a43a;box-shadow:0 0 0 4px color-mix(in srgb,#e0a43a 22%,transparent)}
+.acc-sync[data-k=warn] i{background:#e26d6d;box-shadow:0 0 0 4px color-mix(in srgb,#e26d6d 22%,transparent)}
+.sheet .acc-note{margin:14px 4px 6px;line-height:1.5}
+.sheet .acc-legal{margin:12px 4px 0;text-align:center}
+.acc-note a,.acc-legal a{color:var(--brand)}
+.about .dev-l span{white-space:nowrap}
+.about .dev-l[href^=mailto] span,.about .dev-l[href*="t.me"] span{font-size:14px;letter-spacing:-.1px}

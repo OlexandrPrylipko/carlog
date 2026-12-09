@@ -1238,14 +1238,14 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.2.0 · альфа';
+const APP_VER = '0.2.2 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
   return `<h2>Про додаток</h2><section class="card about">
     <div class="about-head"><img src="icons/icon-192.png?v=2" alt=""><div><b>CarLOG</b><small>Облік авто: ТО, пальне, документи й витрати</small></div></div>
-    <dl class="kv kv-lines"><dt>Версія</dt><dd>${APP_VER}</dd>${inst}
-      <dt>Розробник</dt><dd><a class="dev-l" href="https://t.me/oprylipko" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.2M21 4l-3.5 16-6.6-5.3M21 4L9 13.2v5.3l2.9-3.6"/></svg><span>@oprylipko</span></a><a class="dev-l" href="mailto:olexandr.prylipko@gmail.com" data-act="copy-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><span>olexandr.prylipko@<wbr>gmail.com</span></a></dd></dl></section>`;
+    <dl class="kv kv-lines"><dt>Версія</dt><dd>${APP_VER}</dd><dt>Дані</dt><dd><a class="dev-l" href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Політика конфіденційності</span></a></dd>${inst}
+      <dt>Автор</dt><dd><a class="dev-l" href="https://t.me/oprylipko" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.2M21 4l-3.5 16-6.6-5.3M21 4L9 13.2v5.3l2.9-3.6"/></svg><span>@oprylipko</span></a><a class="dev-l" href="mailto:olexandr.prylipko@gmail.com" data-act="copy-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><span>olexandr.prylipko@<wbr>gmail.com</span></a></dd></dl></section>`;
 }
 
 /* ---------- render ---------- */
@@ -1268,7 +1268,7 @@ function stateView() {
 }
 function render() {
   const c = car();
-  $('#title').textContent = TITLES[view]; $('#setBtn').hidden = view !== 'car';
+  $('#title').textContent = view === 'maint' && innerWidth < 600 ? 'Догляд' : TITLES[view]; $('#setBtn').hidden = false;
   const q0 = $('#q');
   if (view === 'history' && q0 && document.activeElement === q0 && c) { renderHistoryResults(); return; }
   const sv = stateView();
@@ -1641,15 +1641,20 @@ function accountSheet() {
   if (!u) return sheet(`<h3>Акаунт</h3>
     <p class="muted small">Увійди, щоб дані зберігались у хмарі й були однакові на телефоні, комп'ютері та в сім'ї. Усе, що вже є на цьому пристрої, перенесеться автоматично.</p>
     <div class="bak-acts"><button type="button" class="att-add g-btn" id="accIn"><svg viewBox="0 0 24 24" aria-hidden="true" class="g-ico"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Увійти через Google</button></div>
+    <p class="muted small acc-legal">Входячи, ти погоджуєшся з <a href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener">політикою конфіденційності</a>.</p>
     <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('#accIn').onclick = async () => { const b = el.querySelector('#accIn'); b.disabled = true; b.lastChild.textContent = 'Відкриваю Google…';
       try { await C.signIn(); } catch (e) { b.disabled = false; b.lastChild.textContent = 'Увійти через Google'; toast('Не вдалося почати вхід'); } };
   });
+  const md = u.user_metadata || {}, nm = md.full_name || md.name || '', av = md.avatar_url || md.picture || '';
+  const kind = () => { const x = C.status(); return !x.online || x.error ? 'warn' : x.pending ? 'busy' : 'ok'; };
   sheet(`<h3>Акаунт</h3>
-    <dl class="kv"><dt>Пошта</dt><dd>${esc(u.email || '—')}</dd><dt>Синхронізація</dt><dd id="accSt">${esc(st())}</dd></dl>
-    <p class="muted small">Дані зберігаються в хмарі й оновлюються на всіх пристроях, де ти увійшов цим акаунтом. Фото й накладні також синхронізуються.</p>
+    <div class="acc-card">${av ? `<img class="acc-av" src="${esc(av)}" alt="" referrerpolicy="no-referrer">` : `<span class="acc-av acc-ini">${esc((nm || u.email || '?').trim()[0].toUpperCase())}</span>`}
+      <div class="acc-who">${nm ? `<b>${esc(nm)}</b>` : ''}<span>${esc(u.email || '')}</span></div></div>
+    <div class="acc-sync" id="accSync" data-k="${kind()}"><i></i><span id="accSt">${esc(st())}</span></div>
+    <p class="muted small acc-note">Дані зберігаються в хмарі й оновлюються на всіх пристроях, де ти увійшов цим акаунтом. Фото й накладні також синхронізуються. <a href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener">Політика конфіденційності</a></p>
     <div class="actions"><button type="button" class="btn danger" id="accOut">Вийти</button><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
-    const off = C.onStatus(() => { const d = el.querySelector('#accSt'); if (d) d.textContent = st(); else off(); });
+    const off = C.onStatus(() => { const d = el.querySelector('#accSt'); if (d) { d.textContent = st(); el.querySelector('#accSync').dataset.k = kind(); } else off(); });
     el.querySelector('#accOut').onclick = () => confirmBox($('#modal'), C.status().pending ? 'Ще не всі зміни відправлені в хмару — після виходу вони пропадуть. Вийти?' : 'Вийти з акаунта? Дані залишаться в хмарі, а з цього пристрою зникнуть.', () => C.signOut(), 'Вийти');
   });
 }
