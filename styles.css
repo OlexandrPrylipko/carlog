@@ -997,3 +997,7 @@ form.fs-photo .actions .fs-to-photo{display:none}
 .acc-note a,.acc-legal a{color:var(--brand)}
 .about .dev-l span{white-space:nowrap}
 .about .dev-l[href^=mailto] span,.about .dev-l[href*="t.me"] span{font-size:14px;letter-spacing:-.1px}
+/* пошук запчастин: назва займає вільне місце й переноситься, дата/ціна — компактна колонка праворуч */
+.hit>span:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.hit-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.hit small{display:block}
