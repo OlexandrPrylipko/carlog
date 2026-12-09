@@ -12,7 +12,7 @@
   const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(ok => setTimeout(() => ok(fallback), ms))]);
 
   const COLS = ['cars', 'services', 'recs', 'docs', 'fuel', 'expenses'];
-  const LKEY = 'mojeavto.v1', CK = 'carlog.cloud.cache', QK = 'carlog.cloud.queue', UPK = 'carlog.cloud.up', SYNCK = 'carlog.cloud.since';
+  const LKEY = 'mojeavto.v1', CK = 'carlog.cloud.cache', QK = 'carlog.cloud.queue', UPK = 'carlog.cloud.up', SYNCK = 'carlog.cloud.since', UPQK = 'carlog.cloud.upq';
   const migKey = u => 'carlog.cloud.migrated.' + u;
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
@@ -41,7 +41,7 @@
   const subs = {}; let settingsSub = null;
   const listeners = new Set();
   let status = { pending: queue.length, online: navigator.onLine, error: null };
-  const notify = () => { status.pending = queue.length; listeners.forEach(f => { try { f(status); } catch (e) {} }); };
+  const notify = () => { status.pending = queue.length + upQ.length; listeners.forEach(f => { try { f(status); } catch (e) {} }); };
 
   const rows = col => Object.values(cache.recs).filter(r => r.col === col && !r.deleted);
   const snap = (col, fromCache) => ({ docs: rows(col).map(r => ({ id: r.id, data: () => JSON.parse(JSON.stringify(r.data)) })), metadata: { fromCache } });
@@ -66,18 +66,25 @@
   };
   const fileCar = {};
   let localKeys = null; const haveLocal = async id => { if (!localKeys) { try { localKeys = new Set(await assets.keys()); } catch (e) { localKeys = new Set(); } } return localKeys.has(id); };
-  const upQ = [], downQ = []; let upBusy = false, downBusy = 0;
+  const upQ = ls.get(UPQK, []), downQ = []; let upBusy = false, downBusy = 0;
   const queueFiles = (col, id, data, dir) => { const { car, ids } = refs(col, id, data); if (!car) return;
-    for (const f of ids) { fileCar[f] = car; (dir === 'up' ? upQ : downQ).push({ car, f, col }); } dir === 'up' ? pumpUp() : pumpDown(); };
+    for (const f of ids) { fileCar[f] = car; if (dir === 'up') { if (!uploaded.has(f) && !upQ.some(x => x.f === f)) upQ.push({ car, f, col }); } else downQ.push({ car, f, col }); }
+    if (dir === 'up') { saveUpQ(); pumpUp(); } else pumpDown(); };
+  // черга вивантаження файлів зберігається, щоб не загубитись при перезапуску
+  const saveUpQ = () => ls.set(UPQK, upQ.map(({ car, f, col }) => ({ car, f, col })));
+  let upRetry = 0;
   async function pumpUp() {
-    if (upBusy || !user || !navigator.onLine) return; upBusy = true;
-    try { while (upQ.length) { const { car, f } = upQ[0];
-      if (uploaded.has(f)) { upQ.shift(); continue; }
+    if (upBusy || !user || !navigator.onLine) return; upBusy = true; let failed = false;
+    try { for (let i = 0; i < upQ.length;) { const { car, f } = upQ[i];
+      if (uploaded.has(f)) { upQ.splice(i, 1); saveUpQ(); continue; }
+      // авто ще не дійшло в хмару — без нього сховище не дасть доступ до папки
+      if (queue.some(q => q.col === 'cars' && q.id === car)) { i++; failed = true; continue; }
       const v = await assets.get(f).catch(() => null);
       if (v?.blob) { const { error } = await sb.storage.from('files').upload(`${car}/${f}`, v.blob, { upsert: true, contentType: v.type || v.blob.type });
-        if (error && !/exists|Duplicate/i.test(error.message || '')) break; }
-      uploaded.add(f); ls.set(UPK, [...uploaded]); upQ.shift(); } } catch (e) {}
-    upBusy = false;
+        if (error && !/exists|Duplicate/i.test(error.message || '')) { status.error = 'files: ' + (error.message || error); failed = true; i++; continue; } }
+      uploaded.add(f); ls.set(UPK, [...uploaded]); upQ.splice(i, 1); saveUpQ(); } } catch (e) { failed = true; }
+    upBusy = false; notify();
+    if (failed && upQ.length) { clearTimeout(upRetry); upRetry = setTimeout(pumpUp, 8000); }
   }
   async function pumpDown() {
     while (downQ.length && downBusy < 3 && user && navigator.onLine) {
@@ -118,6 +125,8 @@
       status.error = null;
     } catch (e) { status.error = e?.message || String(e); }
     flushing = false; notify(); pumpUp();
+    // поки відправляли, могли з'явитися нові зміни — дошлемо їх
+    if (queue.length) setTimeout(flush, status.error ? 10000 : 0);
   }
 
   /* ---------- читання ---------- */
@@ -179,7 +188,7 @@
     document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { flush(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); } });
     addEventListener('online', async () => { status.online = true; flush(); pumpUp(); pumpDown(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); });
     addEventListener('offline', () => { status.online = false; notify(); });
-    setInterval(flush, 30000);
+    setInterval(() => { flush(); pumpUp(); }, 30000);
     return api;
   }
 
@@ -200,7 +209,7 @@
     },
     async signOut() {
       await sb.auth.signOut().catch(() => {});
-      [CK, QK, UPK, SYNCK, LKEY].forEach(ls.del);
+      [CK, QK, UPK, UPQK, SYNCK, LKEY].forEach(ls.del);
       try { await new Promise(ok => { const r = indexedDB.deleteDatabase('carlog'); r.onsuccess = r.onerror = r.onblocked = () => ok(); }); } catch (e) {}
       location.reload();
     },
