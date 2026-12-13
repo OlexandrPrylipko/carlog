@@ -833,9 +833,9 @@ function fuelSheet(x) {
   const canAuto = !!(sampleApi && sampleImages && assetsApi);
   sheet(`<form><h3>${isNew ? 'Нова заправка' : 'Заправка ' + fmtD(x.date)}</h3>
     ${isNew && canAuto ? `<div class="shots">
-      <label class="shot" data-k="receipt"><input type="file" accept="image/*" hidden><span class="shot-ph"><svg class="shot-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><b>1. Чек</b><small>Натисни, щоб додати фото</small></span></label>
+      <label class="shot" data-k="receipt"><input type="file" accept="image/*" hidden><span class="shot-ph"><svg class="shot-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><b>1. Чек / колонка</b><small>Натисни, щоб додати фото</small></span></label>
       <label class="shot" data-k="dash"><input type="file" accept="image/*" hidden><span class="shot-ph"><svg class="shot-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><b>2. Одометр</b><small>Натисни, щоб додати фото</small></span></label>
-    </div><p class="ai-status muted small">Сфотографуй чек і одометр — поля заповняться самі. Потім перевір і збережи.</p>` : ''}
+    </div><p class="ai-status muted small">Сфотографуй чек або табло колонки й одометр — поля заповняться самі. Потім перевір і збережи.</p>` : ''}
     <div class="fs-fields"><div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${input('km', 'Пробіг, км *', isNew ? (D.fuel.filter(y => y.carId === c.id && y.km != null).sort((p, q) => q.km - p.km)[0]?.km ?? '') : x.km, 'number', 'required')}</div>
     <div class="g2">${input('liters', 'Літри', x.liters, 'number')}${input('price', `Ціна за л, ${cs()}`, x.price, 'number')}</div>
     <div class="g2">${input('total', `Сума, ${cs()}`, x.total, 'number')}${input('station', 'АЗС', x.station)}</div>
@@ -848,8 +848,9 @@ function fuelSheet(x) {
       const cancelB = f.querySelector('.actions [data-x="cancel"]'), manB = document.createElement('button');
       manB.type = 'button'; manB.className = 'btn ghost fs-to-man fs-ib'; manB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Ввести вручну</span>'; f.querySelector('.actions').prepend(manB);
       const phB = document.createElement('button'); phB.type = 'button'; phB.className = 'btn ghost fs-to-photo fs-ib'; phB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Додати фото</span>'; f.querySelector('.actions').prepend(phB);
+      const nx = document.createElement('button'); nx.type = 'button'; nx.className = 'btn fs-next'; nx.hidden = true; nx.textContent = 'Далі'; f.querySelector('.actions').append(nx);
       el.querySelector('.fs-to-man').onclick = () => { mode('manual'); status.textContent = ''; };
-      el.querySelector('.fs-to-photo').onclick = () => { mode('photo'); if (!busy) status.textContent = 'Сфотографуй чек і одометр — поля заповняться самі. Потім перевір і збережи.'; }; }
+      el.querySelector('.fs-to-photo').onclick = () => { mode('photo'); refresh(); }; }
     const files = [...(x.files || [])]; if (!isNew) mountFiles(el, files);
     const dec = v => window.LANG === 'en' ? v : String(v).replace('.', ',');
     /* літри × ціна = сума: третє поле рахується з двох, які людина вводила останніми */
@@ -862,37 +863,63 @@ function fuelSheet(x) {
       else if (target === 'price' && l != null && t != null && l > 0) f.price.value = dec((t / l).toFixed(3));
       else if (target === 'liters' && t != null && p != null && p > 0) f.liters.value = dec((t / p).toFixed(2)); };
     ['liters', 'price', 'total'].forEach(k => f[k].addEventListener('input', () => { order = order.filter(o => o !== k).concat(k); calc(); }));
+    /* кожне фото розпізнається одразу після додавання: на плитці — індикатор, потім ✓ або «!»; «Далі» веде до заповнених полів */
+    const notes = {}, st = {};
+    const nextB = isNew && canAuto ? f.querySelector('.fs-next') : null;
+    const refresh = () => {
+      const busyN = Object.values(st).filter(v => v === 'busy').length, okN = Object.values(st).filter(v => v === 'ok').length;
+      if (nextB) nextB.hidden = !(okN && !busyN);
+      if (!status || f.classList.contains('fs-manual')) return;
+      status.textContent = busyN ? 'Розпізнаю фото… Якщо інтернет повільний, це може зайняти до хвилини.'
+        : Object.values(st).includes('fail') ? 'Одне з фото не вдалося розпізнати — натисни на нього, щоб сфотографувати ще раз, або натисни «Далі» й допиши вручну.'
+        : okN === 2 ? 'Готово! Натисни «Далі», щоб перевірити поля.'
+        : okN ? 'Додай друге фото або натисни «Далі».'
+        : 'Сфотографуй чек або табло колонки й одометр — поля заповняться самі. Потім перевір і збережи.'; };
+    const setSlot = (slot, state, label) => { const ph = slot.querySelector('.shot-ph'); slot.dataset.st = state; st[slot.dataset.k] = state;
+      ph.querySelector('.shot-st')?.remove();
+      ph.insertAdjacentHTML('beforeend', state === 'busy' ? '<span class="shot-st busy"><i class="spin"></i></span>' : state === 'ok' ? '<span class="shot-st ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : '<span class="shot-st bad">!</span>');
+      ph.querySelector('.shot-l').textContent = label; refresh(); };
+    const setF = (k, v) => { if (v != null && v !== '' && f[k]) f[k].value = v; };
+    const RCPT = () => `A photo for a car fuel log in Cyprus (today is ${iso(today())}). It is EITHER a fuel station receipt (Greek or English) OR a photo of the fuel pump's own display/terminal after filling.
+Read: litres, price per litre and total paid (in its own currency; the user's currency is ${cur().code}), date, station brand (e.g. Petrolina, EKO, Esso, Shell, TotalEnergies, AG Petroleum).
+Pump displays use LCD / seven-segment digits with a comma as decimal separator and Greek labels: ΑΞΙΑ or ΠΟΣΟ or ΣΥΝΟΛΟ = total amount in €, ΛΙΤΡΑ = litres, €/ΛΙΤΡΟ or ΤΙΜΗ = price per litre (usually 3 decimals, e.g. 1,482). English pumps: SALE/AMOUNT, LITRES/VOLUME, PRICE/LITRE. Ignore keypad digits and small print like "Vmin=5Λ".
+For a pump photo the date is usually not shown — then use today's date; take the station brand from any visible logo or sign (e.g. the Shell shell).
+Check: total ≈ litres × price; if one value is unreadable but the other two are clear, compute it.
+Reply with only JSON: {"date":"YYYY-MM-DD"|null,"liters":number|null,"price":number|null,"total":number|null,"station":string|null,"note":string|null}
+Use dot decimals. Put null for anything you cannot read; "note" = a short Ukrainian remark only if something is unclear.`;
+    const DASH = `A photo of a car's instrument cluster. Read the ODOMETER total kilometres (the large total, NOT a trip meter; ignore range, temperature, clock).
+Reply with only JSON: {"km":number|null,"note":string|null}. Put null if you cannot read it; "note" = a short Ukrainian remark only if something is unclear.`;
+    async function recognize(slot) { const k = slot.dataset.k, img = shots[k], name = k === 'receipt' ? 'Чек' : 'Одометр';
+      setSlot(slot, 'busy', 'Розпізнаю…');
+      try {
+        const r = await sampleApi.json(k === 'receipt' ? RCPT() : DASH, { images: [img] });
+        if (shots[k] !== img) return; // фото вже замінили
+        let got = false;
+        if (r && typeof r === 'object') {
+          if (k === 'receipt') {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))) setF('date', r.date);
+            ['liters', 'price', 'total'].forEach(q => { const n = num(r[q]); if (n != null) { setF(q, dec(q === 'total' ? n.toFixed(2) : n)); got = true; } });
+            if (r.station) setF('station', String(r.station).slice(0, 40));
+            if (got && num(r.total) == null) calc();
+          } else if (num(r.km) != null) { setF('km', Math.round(num(r.km))); got = true; }
+          notes[k] = r.note ? String(r.note).slice(0, 200) : '';
+        }
+        setSlot(slot, got ? 'ok' : 'fail', got ? name : `${name}: не розпізнано`);
+      } catch (e) {
+        if (shots[k] !== img) return;
+        notes[k] = e && e.code === 'not_granted' ? 'Розпізнавання не дозволено — заповни поля вручну.' : e && e.code === 'rate_limited' ? 'Забагато запитів, спробуй трохи пізніше.' : '';
+        setSlot(slot, 'fail', `${name}: помилка, натисни ще раз`);
+      }
+    }
     el.querySelectorAll('.shot').forEach(slot => { const inp = slot.querySelector('input');
-      inp.onchange = async () => { const file = inp.files[0]; if (!file) return;
+      inp.onchange = async () => { const file = inp.files[0]; if (!file) return; inp.value = '';
         shots[slot.dataset.k] = await shrink(file, 1600);
         const u = URL.createObjectURL(shots[slot.dataset.k]); slot.classList.add('has');
-        slot.querySelector('.shot-ph').innerHTML = `<img src="${u}" alt=""><small class="shot-l">${slot.dataset.k === 'receipt' ? 'Чек' : 'Одометр'} ✓</small>`;
-        if (shots.receipt && shots.dash) recognize(); }; });
-    let busy = false;
-    async function recognize() {
-      if (busy) return; busy = true; status.textContent = 'Розпізнаю фото… (до хвилини)';
-      const prompt = `Two photos for a car fuel log in Cyprus (today is ${iso(today())}).
-Image 1: a fuel station receipt (Greek or English). Image 2: the car's instrument cluster.
-From the receipt read: date, litres, price per litre and total paid (in the receipt's own currency; the user's currency is ${cur().code}), station brand (e.g. Petrolina, EKO, Esso, Shell, TotalEnergies, AG Petroleum).
-From the cluster read the ODOMETER total kilometres (the large total, NOT a trip meter, ignore range/temperature/clock).
-Reply with only JSON: {"date":"YYYY-MM-DD"|null,"liters":number|null,"price":number|null,"total":number|null,"station":string|null,"km":number|null,"note":string|null}
-Use dot decimals. Put null for anything you cannot read; "note" = a short Ukrainian remark only if something is unclear.`;
-      try {
-        const r = await sampleApi.json(prompt, { images: [shots.receipt, shots.dash] });
-        const set = (k, v) => { if (v != null && v !== '' && f[k]) f[k].value = v; };
-        if (r && typeof r === 'object') {
-          if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))) set('date', r.date);
-          set('liters', num(r.liters)); set('price', num(r.price)); set('total', num(r.total));
-          set('km', num(r.km) != null ? Math.round(num(r.km)) : null); if (r.station) set('station', String(r.station).slice(0, 40));
-          if (num(r.total) == null) calc();
-          mode('manual');
-          const kmv = num(f.km.value), cur = curKm(c);
-          status.textContent = (r.note ? String(r.note).slice(0, 200) + ' ' : '') + (kmv != null && cur != null && kmv < cur ? `Увага: пробіг менший за останній відомий (${km(cur)}). ` : '') + 'Перевір поля й натисни «Зберегти».';
-        }
-      } catch (e) {
-        status.textContent = e && e.code === 'not_granted' ? 'Розпізнавання не дозволено — заповни поля вручну.' : e && e.code === 'rate_limited' ? 'Забагато запитів, спробуй трохи пізніше або заповни вручну.' : 'Не вдалося розпізнати — заповни поля вручну.';
-      } finally { busy = false; }
-    }
+        slot.querySelector('.shot-ph').innerHTML = `<img src="${u}" alt=""><small class="shot-l"></small>`;
+        recognize(slot); }; });
+    if (nextB) nextB.onclick = () => { mode('manual');
+      const kmv = num(f.km.value), cur = curKm(c), nt = [notes.receipt, notes.dash].filter(Boolean).join(' ');
+      status.textContent = (nt ? nt + ' ' : '') + (kmv != null && cur != null && kmv < cur ? `Увага: пробіг менший за останній відомий (${km(cur)}). ` : '') + 'Перевір поля й натисни «Зберегти».'; };
     armDelete(el, () => del('fuel', x.id));
     f.onsubmit = async e => { e.preventDefault();
       const v = { ...x, id: x.id || uid(), carId: x.carId || c.id, date: f.date.value, km: num(f.km.value), liters: num(f.liters.value), price: num(f.price.value), total: num(f.total.value), station: f.station.value.trim(), full: f.full.checked, files };
@@ -1217,8 +1244,7 @@ function viewCar() {
   ${viewDocs()}
   ${parkBlock(c)}
   ${tollBlock(c)}
-  ${finesBlock(c)}
-  ${installHint()}`;
+  ${finesBlock(c)}`;
 }
 const listOpen = {};
 function expBlock(c, type, title, ic, act, hintTxt) {
@@ -1287,13 +1313,13 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.2.6 · альфа';
+const APP_VER = '0.2.9 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
   return `<h2 class="h-pic"><span class="tl-ic tl-other h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></span>Про додаток</h2><section class="card about">
     <div class="about-head"><img src="icons/icon-192.png?v=2" alt=""><div><b>CarLOG</b><small>Облік авто: ТО, пальне, документи й витрати</small></div></div>
-    <dl class="kv kv-lines"><dt>Версія</dt><dd>${APP_VER}</dd><dt>Дані</dt><dd><a class="dev-l" href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Політика конфіденційності</span></a></dd>${inst}
+    <dl class="kv kv-lines"><dt>Версія</dt><dd><button type="button" class="link ver-l" data-act="changelog">${APP_VER}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dd><dt>Дані</dt><dd><a class="dev-l" href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Політика конфіденційності</span></a></dd>${inst}
       <dt>Автор</dt><dd><a class="dev-l" href="https://t.me/oprylipko" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.2M21 4l-3.5 16-6.6-5.3M21 4L9 13.2v5.3l2.9-3.6"/></svg><span>@oprylipko</span></a><a class="dev-l" href="mailto:olexandr.prylipko@gmail.com" data-act="copy-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><span>olexandr.prylipko@<wbr>gmail.com</span></a></dd></dl></section>`;
 }
 
@@ -1736,9 +1762,26 @@ function carDelSheet(c) {
     const used = new Set([...D.cars.flatMap(x => [x.photoId, ...(x.gallery || []).map(g => g.id)]), ...[...D.services, ...D.docs, ...D.fuel, ...D.expenses].flatMap(x => (x.files || []).map(f => f.id))]);
     if (assetsApi && assetsApi.delete) for (const id of new Set(blobs)) if (!used.has(id)) { try { await assetsApi.delete(id); } catch (e) {} } setActive(D.cars.find(x => x.id !== c.id)?.id || ''); if (!D.cars.filter(x => x.id !== c.id).length) go('home'); else render(); });
 }
-function settingsSheet() {
-  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setTheme"><span>Тема</span><b>${({ system: 'Як у системі', light: 'Світла', dark: 'Темна' })[window.THEME ? window.THEME() : 'system']}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}</section>${D.cars.length ? '' : installHint()}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+function aboutSheet() {
+  sheet(`<h3>Про додаток</h3>${installHint().replace(/^<h2[\s\S]*?<\/h2>/, '')}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('[data-act=copy-mail]')?.addEventListener('click', actHandler);
+    el.querySelector('[data-act=install]')?.addEventListener('click', actHandler);
+    el.querySelector('[data-act=changelog]').onclick = () => changelogSheet();
+  });
+}
+/* історія версій — береться з README.md (розділ «Історія версій») */
+async function changelogSheet() {
+  let md = '';
+  try { const r = await fetch('README.md', { cache: 'no-cache' }); if (r.ok) md = await r.text(); } catch (e) {}
+  const part = md.split(/^## .*верс.*$/m)[1] || '';
+  const inl = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const vers = part.split(/^### /m).slice(1).map(b => { const [head, ...rest] = b.split('\n'); const [v, d] = head.split(/\s+—\s+/);
+    return `<section class="card cl-ver"><div class="cl-head"><b>${esc(v.trim())}</b><small>${esc((d || '').trim())}</small></div><ul>${rest.filter(l => /^\s*- /.test(l)).map(l => `<li>${inl(l.replace(/^\s*- /, ''))}</li>`).join('')}</ul></section>`; }).join('');
+  sheet(`<h3>Історія версій</h3>${vers || '<p class="muted small">Не вдалося завантажити історію версій — перевір інтернет.</p>'}<div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`);
+}
+function settingsSheet() {
+  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setTheme"><span>Тема</span><b>${({ system: 'Як у системі', light: 'Світла', dark: 'Темна' })[window.THEME ? window.THEME() : 'system']}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}<button type="button" class="set-row" id="setAbout"><span>Про додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></section><div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+    el.querySelector('#setAbout').onclick = () => aboutSheet();
     el.querySelector('#setCur').onclick = () => curSheet();
     el.querySelector('#setLang').onclick = () => langSheet();
     el.querySelector('#setTheme').onclick = () => themeSheet();

@@ -1075,3 +1075,30 @@ html,body,button,a,label,.sheet,.gal,.viewer{touch-action:manipulation}
 
 .dp-panel .dp-title{font-size:20px;font-weight:700;padding:8px 14px}
 .dp-panel .dp-nav{font-size:28px;line-height:36px;color:var(--muted)}
+/* історія версій */
+.ver-l{display:inline-flex;align-items:center;gap:4px;padding:0;font:inherit;color:var(--brand);font-weight:600}
+.ver-l svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cl-ver{padding:14px 16px;margin-bottom:10px}
+.cl-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+.cl-head b{font-size:17px}
+.cl-head small{color:var(--muted);font-size:13px}
+.cl-ver ul{margin:0;padding-left:18px}
+.cl-ver li{margin:5px 0;font-size:14px;line-height:1.45}
+/* іконки біля заголовків — без плитки, заввишки як велика літера */
+.h-pic{gap:10px}
+.h-pic .h-ic{width:auto;height:auto;padding:0;border-radius:0;background:none!important;box-shadow:none}
+.h-pic .h-ic svg{width:1.6em;height:1.6em;stroke-width:1.7;display:block}
+/* заправка з фото: стан кожної плитки й кнопка «Далі» */
+form.fs-photo .actions .fs-next:not([hidden]){display:inline-flex;margin-left:auto}
+form.fs-manual .actions .fs-next{display:none}
+.shot-st{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.shot-st.ok{background:#2fb36d;color:#fff}
+.shot-st.ok svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.shot-st.bad{background:#e5534b;color:#fff}
+.shot-st.busy{background:rgba(0,0,0,.55)}
+.shot[data-st=busy] img{filter:brightness(.6)}
+.shot-st .spin{display:block;width:18px;height:18px;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+.shot[data-st=busy]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--brand),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:shotbar 1.2s linear infinite}
+@keyframes shotbar{from{background-position:-50% 0}to{background-position:150% 0}}
+/* шапка: менший відступ під статус-баром (у встановленому застосунку) */
+.top{padding-top:max(14px,calc(var(--safe-t) - 6px))}
