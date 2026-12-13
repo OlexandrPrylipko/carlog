@@ -66,5 +66,36 @@
   };
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  /* Автооновлення: раз на добу під час запуску застосунку перевіряємо, чи на сайті є новіша версія.
+     (На iPhone застосунок часто не закривається, а «прокидається» — це теж вважаємо запуском, якщо минула доба.)
+     Якщо нічого не редагується — тихо перезавантажується, інакше показує плашку «Оновити». */
+  const BUILD = '202612131832', DAY = 24 * 60 * 60e3, LK = 'carlog.updCheck';
+  const busy = () => !document.getElementById('modal')?.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const banner = () => {
+    if (document.getElementById('updBar')) return;
+    const b = document.createElement('div'); b.id = 'updBar'; b.className = 'upd-bar';
+    b.innerHTML = '<span>Доступна нова версія CarLOG</span><button type="button">Оновити</button>';
+    b.querySelector('button').onclick = () => location.reload();
+    document.body.appendChild(b);
+  };
+  async function checkUpdate() {
+    if (BUILD.startsWith('__') || !navigator.onLine) return;
+    let last = 0; try { last = +localStorage.getItem(LK) || 0; } catch (e) {}
+    if (Date.now() - last < DAY) return;
+    try {
+      const j = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      try { localStorage.setItem(LK, String(Date.now())); } catch (e) {}
+      if (!j?.v || j.v === BUILD) return;
+      navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+      // захист від перезавантаження по колу: автоматично — лише один раз на кожну нову версію
+      let tried = null; try { tried = localStorage.getItem('carlog.upd'); } catch (e) {}
+      if (tried === j.v || busy()) return banner();
+      try { localStorage.setItem('carlog.upd', j.v); } catch (e) {}
+      location.reload();
+    } catch (e) {}
+  }
+  setTimeout(checkUpdate, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
   navigator.storage?.persist?.().catch(() => {});
 })();

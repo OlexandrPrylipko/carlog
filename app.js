@@ -78,7 +78,8 @@ const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const fmtD = s => { const d = parseD(s); return d ? `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}` : '—'; };
 const daysTo = s => { const d = parseD(s); return d ? Math.round((d - today()) / 864e5) : null; };
 const addMonths = (s, m) => { const d = parseD(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + m); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return iso(d); };
-const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+// числа з форм: приймає і кому, і крапку (iPhone з українською клавіатурою ставить кому), пробіли ігнорує
+const num = v => { if (v == null) return null; if (typeof v === 'string') { v = v.replace(/[\s\u00a0]/g, '').replace(',', '.'); if (v === '') return null; } return isNaN(+v) ? null : +v; };
 const km = n => n == null ? '—' : String(Math.round(n)) + ' км';   // пробіг без розділювачів: 7540 км
 const eur = n => n == null ? '' : fmtCur(n);
 const norm = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ');
@@ -719,8 +720,10 @@ function statInfo(c) {
     <div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Зрозуміло</button></div>`);
 }
 /* динаміка ціни літра по заправках */
+/* ціна за літр: збережена або порахована з суми й літрів */
+const fPrice = f => +f.price > 0 ? +f.price : (+f.total > 0 && +f.liters > 0 ? +f.total / +f.liters : null);
 function priceChart(c) {
-  const pts = fuelOf(c).filter(f => f.date && +f.price > 0).map(f => ({ t: Date.parse(f.date), p: +f.price, d: f.date }));
+  const pts = fuelOf(c).filter(f => f.date && fPrice(f)).map(f => ({ t: Date.parse(f.date), p: fPrice(f), d: f.date }));
   if (pts.length < 2) return `<h2 class="h-pic">${hIc('park', '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/>')}Ціна пального</h2>` + hint('Після двох заправок з ціною за літр тут з’явиться графік, як змінюється ціна.');
   const W = 320, H = 150, L = 8, R = 8, T = 16, B = 22;
   let t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 === t0) t1 = t0 + 864e5;
@@ -768,7 +771,7 @@ function viewFuel() {
   ${priceChart(c)}
   ${list.length ? `<div class="row-head"><h2 class="h-pic">${hIc('fuel', TL_IC.fuel)}Заправки</h2><button class="link" data-act="fuel-new">+ Заправка</button></div><div class="fl">${list.map(x => { const sg = seg(x);
     const cls = sg && sg.l100 != null && f.per100 != null ? (sg.l100 <= f.per100 * 1.05 ? 'good' : 'bad') : '';
-    const L = x.liters != null ? n1(+x.liters, 2) + ' л' : '', P = x.price != null ? fmtCur(+x.price, 3) + '/л' : '';
+    const L = x.liters != null ? n1(+x.liters, 2) + ' л' : '', P = fPrice(x) != null ? fmtCur(fPrice(x), 3) + '/л' : '';
     const eco = [sg && sg.l100 != null ? `<span class="${cls}">${n1(sg.l100)} л/100 км${sg.span ? ' <small class="fl-span">за ' + esc(km(sg.span)) + '</small>' : ''}</span>` : '', sg && sg.eurKm != null ? `<span>${esc(cents(sg.eurKm))}/км</span>` : ''].filter(Boolean);
     return `<button class="card fl-row" data-act="fuel-info" data-id="${esc(x.id)}">
       <span class="tl-ic tl-fuel"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.fuel}</svg></span>
@@ -816,10 +819,17 @@ function fuelSheet(x) {
       el.querySelector('.fs-to-man').onclick = () => { mode('manual'); status.textContent = ''; };
       el.querySelector('.fs-to-photo').onclick = () => { mode('photo'); if (!busy) status.textContent = 'Сфотографуй чек і одометр — поля заповняться самі. Потім перевір і збережи.'; }; }
     const files = [...(x.files || [])]; if (!isNew) mountFiles(el, files);
+    const dec = v => window.LANG === 'en' ? v : String(v).replace('.', ',');
+    /* літри × ціна = сума: третє поле рахується з двох, які людина вводила останніми */
+    let order = [];
     const calc = () => { const l = num(f.liters.value), p = num(f.price.value), t = num(f.total.value);
-      if (l != null && p != null && document.activeElement !== f.total) f.total.value = (l * p).toFixed(2);
-      else if (t != null && p != null && l == null) f.liters.value = (t / p).toFixed(2); };
-    f.liters.addEventListener('input', calc); f.price.addEventListener('input', calc);
+      const last = order.slice(-2), has = k => last.includes(k);
+      const target = last.length === 2 ? ['liters', 'price', 'total'].find(k => !has(k))
+        : l != null && t != null && p == null ? 'price' : l != null && p != null && t == null ? 'total' : t != null && p != null && l == null ? 'liters' : null;
+      if (target === 'total' && l != null && p != null) f.total.value = dec((l * p).toFixed(2));
+      else if (target === 'price' && l != null && t != null && l > 0) f.price.value = dec((t / l).toFixed(3));
+      else if (target === 'liters' && t != null && p != null && p > 0) f.liters.value = dec((t / p).toFixed(2)); };
+    ['liters', 'price', 'total'].forEach(k => f[k].addEventListener('input', () => { order = order.filter(o => o !== k).concat(k); calc(); }));
     el.querySelectorAll('.shot').forEach(slot => { const inp = slot.querySelector('input');
       inp.onchange = async () => { const file = inp.files[0]; if (!file) return;
         shots[slot.dataset.k] = await shrink(file, 1600);
@@ -860,6 +870,9 @@ Use dot decimals. Put null for anything you cannot read; "note" = a short Ukrain
       else if (others.some(y => y.km === v.km)) return fieldErr(f.km, 'Заправка з таким пробігом уже є');
       const tank = num(c.tankL); if (tank && v.liters != null && v.liters > tank + 5) return fieldErr(f.liters, `Бак уміщує ${tank} л`);
       if (v.total == null && v.liters == null) return fieldErr(f.liters, 'Вкажи літри або суму');
+      // ціна за літр потрібна для графіка: якщо є літри й сума — порахуємо самі
+      if (v.price == null && v.liters && v.total != null) v.price = Math.round(v.total / v.liters * 1000) / 1000;
+      if (v.total == null && v.liters != null && v.price != null) v.total = Math.round(v.liters * v.price * 100) / 100;
       close();
       if (assetsApi && shots.receipt) { try { const r = await assetsApi.upload(shots.receipt); v.files.push({ id: r.id, name: 'Чек', type: r.contentType || 'image/jpeg' }); } catch (err) { toast('Чек не зберігся'); } }
       put('fuel', v); };
@@ -1242,7 +1255,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.2.4 · альфа';
+const APP_VER = '0.2.5 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1343,7 +1356,7 @@ function sheet(html, onMount) {
 }
 function close() { galSheetOn = false; galOrder = null; const m = $('#modal'); m.hidden = true; m.innerHTML = ''; document.body.classList.remove('lock'); }
 const ALLOW_FUTURE = false;
-function input(k, label, v, type = 'text', extra = '') { return `<label>${label}<input name="${k}" type="${type}" value="${esc(v ?? '')}" ${type === 'number' ? 'inputmode="decimal" step="any" min="0"' : ''}${type === 'date' && k !== 'to' && !ALLOW_FUTURE && !/data-future/.test(extra) ? ` max="${iso(today())}"` : ''} ${extra}></label>`; }
+function input(k, label, v, type = 'text', extra = '') { return `<label>${label}<input name="${k}" type="${type === 'number' ? 'text' : type}" value="${esc(v ?? '')}" ${type === 'number' ? 'inputmode="decimal" autocomplete="off"' : ''}${type === 'date' && k !== 'to' && !ALLOW_FUTURE && !/data-future/.test(extra) ? ` max="${iso(today())}"` : ''} ${extra}></label>`; }
 /* дата в майбутньому — не можна (крім «Діє до» в документах) */
 document.addEventListener('submit', e => {
   const bad = [...e.target.querySelectorAll('input[type=date][max]')].find(i => !i.disabled && i.value && i.value > i.max);
@@ -1410,7 +1423,7 @@ function odoSheet() {
       const nc = { ...c, odo: [...(c.odo || []), { date: f.date.value || iso(today()), km: v, src: 'Вручну' }] }; close(); if (await put('cars', nc)) toast('Пробіг оновлено'); };
   });
 }
-function itemRow(i = {}) { return `<div class="irow"><input name="iname" placeholder="Назва" value="${esc(i.name)}" aria-label="Назва"><input name="icode" placeholder="Артикул" value="${esc(i.code)}" aria-label="Артикул"><input name="iprice" type="number" inputmode="decimal" step="any" min="0" placeholder="${cs()}" value="${esc(i.price ?? '')}" aria-label="Ціна"><button type="button" class="ix" data-x="irm" aria-label="Прибрати">×</button></div>`; }
+function itemRow(i = {}) { return `<div class="irow"><input name="iname" placeholder="Назва" value="${esc(i.name)}" aria-label="Назва"><input name="icode" placeholder="Артикул" value="${esc(i.code)}" aria-label="Артикул"><input name="iprice" type="text" inputmode="decimal" autocomplete="off" placeholder="${cs()}" value="${esc(i.price ?? '')}" aria-label="Ціна"><button type="button" class="ix" data-x="irm" aria-label="Прибрати">×</button></div>`; }
 function svcSheet(s) {
   const c = car(), isNew = !s; s = s || { date: iso(today()), km: curKm(c), garage: svcs(c)[0]?.garage || '', items: [{}], done: [] };
   const k0 = isNew ? 'plan' : svcKind(s) || 'plan';

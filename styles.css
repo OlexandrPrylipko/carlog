@@ -1009,3 +1009,8 @@ form.fs-photo .actions .fs-to-photo{display:none}
 .h-pic{display:flex;align-items:center;gap:10px}
 .h-pic .h-ic{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center}.h-pic .h-ic svg{width:20px;height:20px}
 .row-head .link{white-space:nowrap;flex:none}
+.upd-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--safe-b));z-index:60;display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 14px 12px 16px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}
+.upd-bar button{flex:none;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;background:var(--brand);color:var(--brand-ink)}
+@media(min-width:1000px){.upd-bar{left:auto;right:24px;bottom:24px;width:380px}}
+/* без зуму сторінки подвійним тапом (галерея, кнопки, списки); щипок двома пальцями лишається */
+html,body,button,a,label,.sheet,.gal,.viewer{touch-action:manipulation}
