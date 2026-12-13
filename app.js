@@ -124,6 +124,8 @@ function leftText(r) {
 
 /* ---------- photo ---------- */
 let assetsApi = null, sampleApi = null, sampleImages = false;
+/* стандартне зображення авто, поки людина не додала своє фото */
+const CAR_DEFAULT = 'car-default.jpg', CAR_THUMB = 'car-thumb.jpg';
 const CAR_SVG = `<svg class="car-art" viewBox="0 0 400 150" aria-hidden="true">
   <defs><linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4447"/><stop offset=".55" stop-color="#14191b"/><stop offset="1" stop-color="#07090a"/></linearGradient>
   <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc4c8"/><stop offset="1" stop-color="#3d5d61"/></linearGradient></defs>
@@ -251,6 +253,38 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-file
   const host = b.dataset.att != null && b.closest('.att-list'), att = host && host._att;
   openViewer(b.dataset.file, b.dataset.ftype, b.dataset.fname, att ? () => { const i = att.files.findIndex(f => f.id === b.dataset.file); if (i > -1) att.files.splice(i, 1); att.draw(); } : null); }, true);
 let gal = null, galOrder = null, odoShowAll = false;
+/* Збільшення фото всередині переглядача (а не всієї сторінки):
+   два пальці — масштаб, один палець — перетягування збільшеного фото або гортання (свайп) незбільшеного,
+   подвійний тап / клік мишею — збільшити ×2,5 у точці або повернути як було. */
+function zoomable(stage, img, onSwipe) {
+  let s = 1, tx = 0, ty = 0, anim = false; const pts = new Map(); let start = null, lastTap = 0, moved = false;
+  const apply = () => { img.style.transition = anim ? 'transform .2s ease' : 'none'; img.style.transform = `translate(${tx}px,${ty}px) scale(${s})`; };
+  const clamp = () => { if (s <= 1) { s = 1; tx = 0; ty = 0; return; } s = Math.min(s, 5);
+    const r = stage.getBoundingClientRect(), w = img.offsetWidth * s, h = img.offsetHeight * s;
+    const mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (h - r.height) / 2); tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty)); };
+  const rel = (x, y) => { const r = stage.getBoundingClientRect(); return { x: x - r.left - r.width / 2, y: y - r.top - r.height / 2 }; };
+  const zoomAt = (p, ns) => { const qx = (p.x - tx) / s, qy = (p.y - ty) / s; s = ns; tx = p.x - s * qx; ty = p.y - s * qy; };
+  const toggle = (cx, cy) => { anim = true; if (s > 1) { s = 1; tx = 0; ty = 0; } else { zoomAt(rel(cx, cy), 2.5); clamp(); } apply(); };
+  stage.style.touchAction = 'none';
+  stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; stage.setPointerCapture?.(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false; anim = false;
+    if (pts.size === 1) start = { x: e.clientX, y: e.clientY, tx, ty };
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; start = { d: Math.hypot(a.x - b.x, a.y - b.y), s, tx, ty, m: rel((a.x + b.x) / 2, (a.y + b.y) / 2) }; } });
+  stage.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && start?.d) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = rel((a.x + b.x) / 2, (a.y + b.y) / 2);
+      s = start.s; tx = start.tx; ty = start.ty; zoomAt(start.m, Math.max(1, Math.min(5, start.s * d / start.d))); tx += m.x - start.m.x; ty += m.y - start.m.y; moved = true; clamp(); apply(); }
+    else if (pts.size === 1 && start && !start.d) { const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.hypot(dx, dy) > 6) moved = true;
+      if (s > 1) { tx = start.tx + dx; ty = start.ty + dy; clamp(); apply(); } } });
+  const end = e => { if (!pts.has(e.pointerId)) return; const was = pts.size; pts.delete(e.pointerId);
+    if (was === 1 && start && !start.d) { const dx = e.clientX - start.x;
+      if (s <= 1 && Math.abs(dx) > 50 && moved) onSwipe?.(dx < 0 ? 1 : -1);
+      else if (!moved && e.type === 'pointerup') { const now = Date.now();
+        if (e.pointerType === 'mouse' || now - lastTap < 300) { toggle(e.clientX, e.clientY); lastTap = 0; } else lastTap = now; } }
+    if (pts.size === 1) { const [p] = [...pts.values()]; start = { x: p.x, y: p.y, tx, ty }; moved = true; } else if (!pts.size) start = null; };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  stage.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); anim = false; zoomAt(rel(e.clientX, e.clientY), Math.max(1, Math.min(5, s * (1 - e.deltaY * .01)))); clamp(); apply(); }, { passive: false });
+  return { reset() { s = 1; tx = 0; ty = 0; anim = false; apply(); } };
+}
 function openGallery(id) {
   const list = [...(car().gallery || [])]; if (!list.length) return;
   gal = { list, i: Math.max(0, list.findIndex(g => g.id === id)) };
@@ -262,10 +296,8 @@ function openGallery(id) {
   v.querySelector('.vclose').onclick = closeViewer;
   v.querySelector('.prev').onclick = () => galStep(-1);
   v.querySelector('.next').onclick = () => galStep(1);
-  const img = v.querySelector('.vimg'); img.onclick = () => img.classList.toggle('zoom');
-  let x0 = null; const body = v.querySelector('.vgal');
-  body.addEventListener('touchstart', e => { x0 = e.touches.length === 1 && !img.classList.contains('zoom') ? e.touches[0].clientX : null; }, { passive: true });
-  body.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) galStep(dx < 0 ? 1 : -1); });
+  const img = v.querySelector('.vimg'), body = v.querySelector('.vgal');
+  gal.zoom = zoomable(body, img, d => galStep(d));
   v.querySelector('.vdel').onclick = () => { const gid = gal.list[gal.i].id;
     confirmBox($('#viewer'), 'Видалити це фото з галереї?', async () => { const cc = car(); const rest = (cc.gallery || []).filter(g => g.id !== gid);
       await put('cars', { ...cc, gallery: rest }); toast('Фото видалено');
@@ -275,7 +307,7 @@ function openGallery(id) {
 function galStep(d) { if (!gal) return; const n = gal.list.length; gal.i = (gal.i + d + n) % n; galShow(); }
 function galShow() {
   const v = $('#viewer'), g = gal.list[gal.i], n = gal.list.length, img = v.querySelector('.vimg');
-  img.classList.remove('zoom'); img.src = '_blob/' + encodeURIComponent(g.id); img.alt = g.name || 'Фото авто';
+  gal.zoom?.reset(); img.src = '_blob/' + encodeURIComponent(g.id); img.alt = g.name || 'Фото авто';
   v.querySelector('.vbar b').textContent = g.name || 'Фото';
   v.querySelector('.vcount').textContent = n > 1 ? `${gal.i + 1} / ${n}` : '';
   v.querySelectorAll('.varrow').forEach(b => b.hidden = n < 2);
@@ -294,8 +326,8 @@ function viewHome() {
   const rows = c.plan.map(p => planDue(c, p)).sort((a, b) => ({ bad: 0, warn: 1, ok: 2, none: 3 }[a.status] - { bad: 0, warn: 1, ok: 2, none: 3 }[b.status]) || ((a.kLeft ?? 1e9) - (b.kLeft ?? 1e9)));
   const open = D.recs.filter(r => r.carId === c.id && !r.done), closed = D.recs.filter(r => r.carId === c.id && r.done);
   return `
-  <section class="card hero${c.photoId ? ' has-photo' : ''}${c.heroBg ? ' custom' : ''}${c.heroBg && c.heroDark ? ' dark' : ''}${c.photoId && !c.heroBg ? ' blur' : ''}${c.heroFit === 'cover' ? ' fit-cover' : ''}"${c.heroBg && /^#[0-9a-f]{6}$/i.test(c.heroBg) ? ` style="--hero-bg:${c.heroBg}"` : c.photoId ? ` style="--hero-img:url('_blob/${encodeURIComponent(c.photoId)}')"` : ''}>
-    <div class="hero-pic">${c.photoId ? `<img src="_blob/${encodeURIComponent(c.photoId)}" alt="${esc(carName(c))}">` : CAR_SVG}
+  <section class="card hero${c.photoId ? ' has-photo' : ' has-photo def-photo custom dark'}${c.heroBg ? ' custom' : ''}${c.heroBg && c.heroDark ? ' dark' : ''}${c.photoId && !c.heroBg ? ' blur' : ''}${c.heroFit === 'cover' ? ' fit-cover' : ''}"${c.heroBg && /^#[0-9a-f]{6}$/i.test(c.heroBg) ? ` style="--hero-bg:${c.heroBg}"` : c.photoId ? ` style="--hero-img:url('_blob/${encodeURIComponent(c.photoId)}')"` : ' style="--hero-bg:#151d28"'}>
+    <div class="hero-pic">${c.photoId ? `<img src="_blob/${encodeURIComponent(c.photoId)}" alt="${esc(carName(c))}">` : `<picture><source media="(min-width:1000px) and (max-width:1199px)" srcset="car-default-43.jpg"><img src="${CAR_DEFAULT}" alt=""></picture>`}
       ${(c.gallery || []).length || assetsApi ? `<button class="gal-btn" data-act="gal-open" aria-label="Галерея"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>${(c.gallery || []).length ? `<span>${c.gallery.length}</span>` : ''}</button>` : ''}</div>
     <div class="car-name">${esc(carName(c))}</div>
     <div class="car-sub">${[c.year, engineStr(c), c.plate].filter(Boolean).map(esc).join(' · ')}</div>
@@ -1203,7 +1235,7 @@ function expBlock(c, type, title, ic, act, hintTxt) {
 const finesBlock = c => expBlock(c, 'fine', 'Штрафи', 'fine', 'fine-new', 'Тут збиратимуться штрафи — дата, за що й сума. Вони потраплять і в хронологію.');
 const tollBlock = c => expBlock(c, 'toll', 'Плата за дороги', 'toll', 'toll-new', 'Записуй платні траси, мости й віньєтки — тут буде видно, скільки йде на дороги. Записи потраплять і в хронологію.');
 const parkBlock = c => expBlock(c, 'parking', 'Паркінг', 'park', 'park-new', 'Записуй оплату паркінгу — тут буде видно, скільки на нього йде. Записи потраплять і в хронологію.');
-const carThumb = x => `<span class="cp-thumb${x.heroBg ? ' custom' : ''}${x.heroFit === 'cover' ? ' fit-cover' : ''}"${x.heroBg && /^#[0-9a-f]{6}$/i.test(x.heroBg) ? ` style="--hero-bg:${x.heroBg}"` : ''}>${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : CAR_SVG}</span>`;
+const carThumb = x => `<span class="cp-thumb${x.heroBg ? ' custom' : ''}${x.heroFit === 'cover' ? ' fit-cover' : ''}"${x.heroBg && /^#[0-9a-f]{6}$/i.test(x.heroBg) ? ` style="--hero-bg:${x.heroBg}"` : ''}>${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}</span>`;
 /* вікно-інформація: рядки kv + файли; «Редагувати» відкриває форму (там і видалення) */
 function infoSheet(title, kv, files, onEdit) {
   sheet(`<div class="doc-head"><b>${esc(title)}</b></div>
@@ -1255,7 +1287,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.2.5 · альфа';
+const APP_VER = '0.2.6 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1356,7 +1388,82 @@ function sheet(html, onMount) {
 }
 function close() { galSheetOn = false; galOrder = null; const m = $('#modal'); m.hidden = true; m.innerHTML = ''; document.body.classList.remove('lock'); }
 const ALLOW_FUTURE = false;
-function input(k, label, v, type = 'text', extra = '') { return `<label>${label}<input name="${k}" type="${type === 'number' ? 'text' : type}" value="${esc(v ?? '')}" ${type === 'number' ? 'inputmode="decimal" autocomplete="off"' : ''}${type === 'date' && k !== 'to' && !ALLOW_FUTURE && !/data-future/.test(extra) ? ` max="${iso(today())}"` : ''} ${extra}></label>`; }
+// iPhone не показує placeholder у порожньому полі дати — малюємо підказку самі (клас .empty + ::before)
+document.addEventListener('input', e => { if (e.target.matches?.('input[type=date]')) dpSync(e.target); }, true);
+document.addEventListener('change', e => { if (e.target.matches?.('input[type=date]')) dpSync(e.target); }, true);
+// дату можуть підставити й з коду (розпізнавання чеку) — тоді теж прибираємо підказку
+{ const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  if (d?.set) Object.defineProperty(HTMLInputElement.prototype, 'value', { ...d, set(v) { d.set.call(this, v); if (this.type === 'date') dpSync(this); } }); }
+/* ===== власний календар (однаковий на всіх ОС) ===== */
+const DP_IC = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const dpT = s => (window.tr ? window.tr(s) : s);
+const dpCap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function dpBtn(v, dis) { return `<button type="button" class="dp-btn${v ? '' : ' ph'}"${dis ? ' disabled' : ''}>${DP_IC}<span class="dp-val">${v ? esc(fmtD(v)) : esc(dpT('Обери дату'))}</span></button>`; }
+function dpSync(inp) {
+  const v = inp.value; inp.classList.toggle('empty', !v);
+  const b = inp.parentElement?.querySelector?.('.dp-btn'); if (!b) return;
+  b.classList.toggle('ph', !v); b.disabled = inp.disabled; b.querySelector('.dp-val').textContent = v ? fmtD(v) : dpT('Обери дату');
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('.dp-btn'); if (!b) return; e.preventDefault(); const i = b.parentElement.querySelector('input[type=date]'); if (i && !i.disabled) dpOpen(i, b); });
+function dpOpen(inp, btn) {
+  document.querySelector('.dp-pop')?.remove();
+  const sel = parseD(inp.value), td = today(), max = inp.max ? parseD(inp.max) : null, min = inp.min ? parseD(inp.min) : null;
+  const ok = d => !(max && d > max) && !(min && d < min);
+  let base = sel || (max && td > max ? max : td), y = base.getFullYear(), m = base.getMonth(), view = 'days';
+  const pop = document.createElement('div'); pop.className = 'dp-pop';
+  pop.innerHTML = '<div class="dp-back"></div><div class="dp-panel" role="dialog"></div>';
+  const pan = pop.lastChild; document.body.appendChild(pop);
+  const L = LOC(), mName = (mm, f) => dpCap(new Date(2020, mm, 1).toLocaleDateString(L, { month: f }).replace('.', ''));
+  const wd = [...Array(7)].map((_, i) => dpCap(new Date(2024, 0, 1 + i).toLocaleDateString(L, { weekday: 'short' }).replace('.', '')));
+  const same = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  function draw() {
+    let title, body;
+    if (view === 'days') {
+      title = `${mName(m, 'long')} ${y}`;
+      const first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+      let c = wd.map(w => `<span class="dp-wd">${w}</span>`).join('') + '<span></span>'.repeat(first);
+      for (let d = 1; d <= n; d++) { const dt = new Date(y, m, d);
+        c += `<button type="button" data-d="${d}" class="${same(dt, sel) ? 'on' : ''}${same(dt, td) ? ' td' : ''}"${ok(dt) ? '' : ' disabled'}>${d}</button>`; }
+      body = `<div class="dp-days">${c}</div>`;
+    } else if (view === 'months') {
+      title = String(y);
+      body = `<div class="dp-grid">${[...Array(12)].map((_, i) => `<button type="button" data-m="${i}" class="${sel && sel.getFullYear() === y && sel.getMonth() === i ? 'on' : ''}"${ok(new Date(y, i + 1, 0)) || ok(new Date(y, i, 1)) ? '' : ' disabled'}>${mName(i, 'short')}</button>`).join('')}</div>`;
+    } else {
+      const y0 = y - (y % 12);
+      title = `${y0} – ${y0 + 11}`;
+      body = `<div class="dp-grid">${[...Array(12)].map((_, i) => { const yy = y0 + i; return `<button type="button" data-y="${yy}" class="${sel && sel.getFullYear() === yy ? 'on' : ''}${yy === td.getFullYear() ? ' td' : ''}"${(max && yy > max.getFullYear()) || (min && yy < min.getFullYear()) ? ' disabled' : ''}>${yy}</button>`; }).join('')}</div>`;
+    }
+    pan.innerHTML = `<div class="dp-head"><button type="button" class="dp-nav" data-nav="-1" aria-label="‹">‹</button><button type="button" class="dp-title">${title}</button><button type="button" class="dp-nav" data-nav="1" aria-label="›">›</button></div>${body}`;
+    pan.classList.toggle('alt', view !== 'days');
+  }
+  function place() {
+    const r = btn.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, w = pan.offsetWidth, h = pan.offsetHeight;
+    let left = Math.min(Math.max(8, r.left), vw - w - 8), top = r.bottom + 6;
+    if (top + h > vh - 8) top = r.top - h - 6;
+    if (top < 8) top = Math.max(8, (vh - h) / 2);
+    pan.style.left = left + 'px'; pan.style.top = top + 'px';
+  }
+  const pick = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); done(); };
+  const esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(); } };
+  function done() { pop.remove(); document.removeEventListener('keydown', esc_, true); removeEventListener('resize', place); btn.focus({ preventScroll: true }); }
+  document.addEventListener('keydown', esc_, true); addEventListener('resize', place);
+  pop.firstChild.addEventListener('click', done);
+  pan.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return; e.stopPropagation();
+    if (b.dataset.nav) { const k = +b.dataset.nav; if (view === 'days') { m += k; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } } else y += view === 'months' ? k : 12 * k; draw(); return; }
+    if (b.classList.contains('dp-title')) { view = view === 'days' ? 'years' : 'days'; draw(); place(); return; }
+    if (b.dataset.y) { y = +b.dataset.y; view = 'months'; draw(); return; }
+    if (b.dataset.m) { m = +b.dataset.m; view = 'days'; draw(); place(); return; }
+    if (b.dataset.d) return pick(iso(new Date(y, m, +b.dataset.d)));
+    if (b.classList.contains('dp-today')) return pick(iso(td));
+    if (b.classList.contains('dp-clear')) return pick('');
+  });
+  draw(); place();
+}
+function input(k, label, v, type = 'text', extra = '') {
+  if (type === 'date') { const max = k !== 'to' && !ALLOW_FUTURE && !/data-future/.test(extra) ? ` max="${iso(today())}"` : '';
+    return `<label>${label}<span class="dp">${dpBtn(v, /\bdisabled\b/.test(extra))}<input class="dp-in${v ? '' : ' empty'}" tabindex="-1" aria-hidden="true" name="${k}" type="date" value="${esc(v ?? '')}"${max} ${extra}></span></label>`; }
+  return `<label>${label}<input name="${k}" type="${type === 'number' ? 'text' : type}" value="${esc(v ?? '')}" ${type === 'number' ? 'inputmode="decimal" autocomplete="off"' : ''} ${extra}></label>`; }
 /* дата в майбутньому — не можна (крім «Діє до» в документах) */
 document.addEventListener('submit', e => {
   const bad = [...e.target.querySelectorAll('input[type=date][max]')].find(i => !i.disabled && i.value && i.value > i.max);
@@ -1565,17 +1672,48 @@ function planSheet(p) {
 }
 const FUELS = { petrol: 'Бензин', diesel: 'Дизель', hybrid: 'Гібрид', electric: 'Електро', lpg: 'Газ (LPG)' };
 const engineStr = c => [c.engine, FUELS[c.fuel] && FUELS[c.fuel].toLowerCase()].filter(Boolean).join(' ');
+const CAR_BRANDS = ["Abarth", "Acura", "Aiways", "Alfa Romeo", "Alpine", "Aston Martin", "Audi", "Avatr", "BAIC", "Bentley", "BMW", "Bugatti", "Buick", "BYD", "Cadillac", "Caterham", "Changan", "Chery", "Chevrolet", "Chrysler", "Citroën", "Cupra", "Dacia", "Daewoo", "Daihatsu", "Daimler", "Datsun", "Dodge", "Dongfeng", "DS", "Ferrari", "Fiat", "Fisker", "Ford", "Forthing", "GAC", "GAZ", "Geely", "Genesis", "GMC", "Great Wall", "Haval", "Hino", "Holden", "Honda", "Hongqi", "Hummer", "Hyundai", "Ineos", "Infiniti", "Isuzu", "Iveco", "JAC", "Jaecoo", "Jaguar", "Jeep", "Jetour", "KGM", "Kia", "Koenigsegg", "Lada", "Lamborghini", "Lancia", "Land Rover", "Leapmotor", "Lexus", "Li Auto", "Lincoln", "Lotus", "Lucid", "Lynk & Co", "Mahindra", "Maserati", "Maxus", "Maybach", "Mazda", "McLaren", "Mercedes-Benz", "Mercury", "MG", "Mini", "Mitsubishi", "Morgan", "Moskvich", "NIO", "Nissan", "Oldsmobile", "Omoda", "Opel", "Pagani", "Perodua", "Peugeot", "Plymouth", "Polestar", "Pontiac", "Porsche", "Proton", "RAM", "Renault", "Rimac", "Rivian", "Rolls-Royce", "Rover", "Saab", "Saturn", "Scion", "SEAT", "Seres", "Škoda", "Smart", "SsangYong", "Subaru", "Suzuki", "Tata", "Tatra", "Tesla", "Toyota", "Trabant", "UAZ", "Vauxhall", "VinFast", "Volkswagen", "Volvo", "Voyah", "Wartburg", "XPeng", "Yugo", "Zastava", "ZAZ", "Zeekr"];
+// марка зі списку — у правильному написанні (bmw → BMW, skoda → Škoda); якщо в списку немає — як ввела людина
+const brandKey = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9а-яіїєґ]/g, '');
+const normBrand = v => { v = String(v || '').trim().replace(/\s+/g, ' '); const k = brandKey(v); return CAR_BRANDS.find(b => brandKey(b) === k) || v; };
+/* моделі популярних марок; якщо марки чи моделі тут немає — зберігається введене */
+const CAR_MODELS = {"Abarth":["500","595","695","124 Spider","600e"],"Alfa Romeo":["145","146","147","156","159","166","Brera","Giulia","Giulietta","GT","MiTo","Stelvio","Tonale","Junior"],"Audi":["A1","A2","A3","A4","A4 Allroad","A5","A6","A6 Allroad","A7","A8","Q2","Q3","Q4 e-tron","Q5","Q6 e-tron","Q7","Q8","e-tron","e-tron GT","R8","RS3","RS4","RS6","S3","S4","TT"],"BMW":["1 Series","2 Series","2 Series Active Tourer","3 Series","4 Series","5 Series","6 Series","7 Series","8 Series","i3","i4","i5","i7","iX","iX1","iX3","X1","X2","X3","X4","X5","X6","X7","XM","Z3","Z4","M2","M3","M4","M5"],"BYD":["Atto 2","Atto 3","Dolphin","Dolphin Surf","Han","Seal","Seal U","Sealion 7","Tang"],"Chery":["Tiggo 4","Tiggo 7","Tiggo 7 Pro","Tiggo 8","Tiggo 8 Pro","Arrizo 5"],"Chevrolet":["Aveo","Camaro","Captiva","Cruze","Epica","Lacetti","Malibu","Matiz","Orlando","Spark","Tahoe","Trax","Volt"],"Citroën":["Berlingo","C1","C2","C3","C3 Aircross","C3 Picasso","C4","C4 Cactus","C4 Picasso","C4 X","C5","C5 Aircross","C5 X","C-Elysée","DS3","DS4","DS5","Jumper","Jumpy","Nemo","Saxo","Xsara","Xsara Picasso","ë-C4"],"Cupra":["Born","Formentor","Leon","Ateca","Tavascan","Terramar"],"Dacia":["Bigster","Dokker","Duster","Jogger","Lodgy","Logan","Sandero","Sandero Stepway","Spring"],"Daewoo":["Lanos","Matiz","Nexia","Nubira","Sens","Lacetti","Kalos"],"DS":["DS 3","DS 4","DS 7","DS 9"],"Fiat":["124 Spider","500","500e","500L","500X","600","Bravo","Doblo","Ducato","Fiorino","Freemont","Grande Punto","Panda","Punto","Qubo","Scudo","Seicento","Stilo","Tipo"],"Ford":["B-Max","Bronco","C-Max","EcoSport","Edge","Escape","Explorer","Fiesta","Focus","Fusion","Galaxy","Ka","Kuga","Mondeo","Mustang","Mustang Mach-E","Puma","Ranger","S-Max","Tourneo Connect","Tourneo Custom","Transit","Transit Connect","Transit Custom"],"Geely":["Atlas","Coolray","Emgrand","Geometry C","Monjaro","Tugella"],"Haval":["H6","Jolion","H9","Dargo"],"Honda":["Accord","City","Civic","CR-V","CR-Z","e","e:Ny1","FR-V","HR-V","Insight","Jazz","Legend","Pilot","ZR-V"],"Hyundai":["Accent","Bayon","Creta","Elantra","Getz","i10","i20","i30","i40","Ioniq","Ioniq 5","Ioniq 6","ix20","ix35","Kona","Matrix","Santa Fe","Sonata","Staria","Tucson","Veloster"],"Infiniti":["EX","FX","G","M","Q30","Q50","Q60","Q70","QX30","QX50","QX60","QX70","QX80"],"Isuzu":["D-Max","MU-X","Trooper"],"Jaguar":["E-Pace","F-Pace","F-Type","I-Pace","S-Type","X-Type","XE","XF","XJ"],"Jeep":["Avenger","Cherokee","Compass","Grand Cherokee","Renegade","Wrangler"],"Kia":["Carens","Ceed","EV3","EV6","EV9","Niro","Optima","Picanto","ProCeed","Rio","Sorento","Soul","Sportage","Stinger","Stonic","Venga","XCeed"],"Lada":["2101","2104","2105","2106","2107","2108","2109","2110","2112","Granta","Kalina","Largus","Niva","Niva Travel","Priora","Vesta","XRAY"],"Land Rover":["Defender","Discovery","Discovery Sport","Freelander","Range Rover","Range Rover Evoque","Range Rover Sport","Range Rover Velar"],"Lexus":["CT","ES","GS","IS","LBX","LC","LS","LX","NX","RC","RX","RZ","UX"],"Mazda":["2","3","5","6","323","626","BT-50","CX-3","CX-30","CX-5","CX-60","CX-7","CX-80","CX-9","MX-30","MX-5","RX-8","Tribute"],"Mercedes-Benz":["A-Class","B-Class","C-Class","CLA","CLK","CLS","E-Class","EQA","EQB","EQC","EQE","EQS","G-Class","GLA","GLB","GLC","GLE","GLK","GLS","M-Class","S-Class","SL","SLK","Sprinter","Vito","V-Class","Viano","Citan"],"MG":["3","4","5","Cyberster","HS","Marvel R","MG4","MG5","ZS","ZS EV"],"Mini":["Cooper","Countryman","Clubman","Paceman","Cabrio","Aceman"],"Mitsubishi":["ASX","Carisma","Colt","Eclipse Cross","Galant","L200","Lancer","Lancer Evolution","Outlander","Outlander PHEV","Pajero","Pajero Sport","Space Star"],"Nissan":["350Z","Almera","Ariya","Juke","Leaf","Micra","Murano","Navara","Note","Pathfinder","Patrol","Primera","Pulsar","Qashqai","Qashqai+2","Terrano","Tiida","X-Trail"],"Omoda":["5","7","E5"],"Opel":["Adam","Agila","Antara","Astra","Combo","Corsa","Crossland","Frontera","Grandland","Insignia","Karl","Meriva","Mokka","Movano","Omega","Signum","Tigra","Vectra","Vivaro","Zafira"],"Peugeot":["106","107","108","206","207","208","301","306","307","308","406","407","408","508","2008","3008","4008","5008","607","Bipper","Boxer","Expert","Partner","Rifter","e-208","e-2008"],"Polestar":["2","3","4"],"Porsche":["911","718 Boxster","718 Cayman","Cayenne","Macan","Panamera","Taycan"],"Renault":["Arkana","Austral","Captur","Clio","Espace","Fluence","Grand Scénic","Kadjar","Kangoo","Koleos","Laguna","Latitude","Logan","Megane","Megane E-Tech","Modus","Rafale","Scénic","Symbol","Talisman","Trafic","Twingo","Zoe","5 E-Tech"],"SEAT":["Alhambra","Altea","Arona","Ateca","Cordoba","Exeo","Ibiza","Leon","Mii","Tarraco","Toledo"],"Škoda":["Citigo","Elroq","Enyaq","Fabia","Felicia","Kamiq","Karoq","Kodiaq","Octavia","Rapid","Roomster","Scala","Superb","Yeti"],"Smart":["ForFour","ForTwo","#1","#3"],"SsangYong":["Actyon","Korando","Kyron","Musso","Rexton","Tivoli","Torres"],"KGM":["Korando","Musso","Rexton","Tivoli","Torres"],"Subaru":["BRZ","Crosstrek","Forester","Impreza","Legacy","Levorg","Outback","Solterra","WRX","XV"],"Suzuki":["Alto","Baleno","Celerio","Grand Vitara","Ignis","Jimny","Kizashi","Liana","S-Cross","Splash","Swift","SX4","Vitara","Wagon R"],"Tesla":["Model 3","Model S","Model X","Model Y","Cybertruck"],"Toyota":["4Runner","Auris","Avensis","Aygo","Aygo X","bZ4X","C-HR","Camry","Celica","Corolla","Corolla Cross","GR86","GR Yaris","Hiace","Highlander","Hilux","Land Cruiser","Mirai","Prius","Prius+","ProAce","RAV4","Supra","Urban Cruiser","Verso","Yaris","Yaris Cross"],"Volkswagen":["Amarok","Arteon","Beetle","Bora","Caddy","California","Caravelle","Crafter","Eos","Fox","Golf","Golf Plus","Golf Sportsvan","ID.3","ID.4","ID.5","ID.7","ID. Buzz","Jetta","Lupo","Multivan","Passat","Passat B5","Passat B6","Passat B7","Passat B8","Passat CC","Phaeton","Polo","Scirocco","Sharan","T-Cross","T-Roc","Taigo","Tiguan","Tiguan Allspace","Touareg","Touran","Transporter","Up"],"Volvo":["C30","C40","EX30","EX90","S40","S60","S80","S90","V40","V50","V60","V70","V90","XC40","XC60","XC70","XC90"],"Dodge":["Avenger","Caliber","Challenger","Charger","Durango","Journey","Nitro","RAM"],"Chrysler":["300C","Grand Voyager","Pacifica","PT Cruiser","Sebring","Voyager"],"Lancia":["Delta","Musa","Thema","Ypsilon"],"Maserati":["Ghibli","GranTurismo","Grecale","Levante","MC20","Quattroporte"],"Ferrari":["296","488","812","F8","Purosangue","Roma","SF90"],"Lamborghini":["Aventador","Huracán","Revuelto","Urus"],"Bentley":["Bentayga","Continental GT","Flying Spur"],"Rolls-Royce":["Cullinan","Ghost","Phantom","Spectre","Wraith"],"Aston Martin":["DB11","DB12","DBX","Vantage"],"Genesis":["G70","G80","G90","GV60","GV70","GV80"],"Cadillac":["CT5","Escalade","Lyriq","XT4","XT5","XT6"],"ZAZ":["Forza","Lanos","Sens","Slavuta","Tavria","Vida","Zaporozhets"],"Daihatsu":["Charade","Cuore","Materia","Sirion","Terios"],"Saab":["9-3","9-5"],"Rover":["25","45","75"],"Alpine":["A110","A290"],"Lynk & Co":["01","02"],"XPeng":["G6","G9","P7"],"NIO":["EL6","EL7","ET5","ET7"],"Zeekr":["001","7X","X"],"Leapmotor":["B10","C10","T03"],"Jaecoo":["7"],"Maxus":["Deliver 9","eDeliver 3","T90","Mifa 9"],"Iveco":["Daily"],"RAM":["1500","2500","ProMaster"]};
+const modelsOf = make => CAR_MODELS[normBrand(make)] || [];
+const normModel = (make, v) => { v = String(v || '').trim().replace(/\s+/g, ' '); const k = brandKey(v); return modelsOf(make).find(m => brandKey(m) === k) || v; };
+/* власний випадний список підказок (рідний <datalist> на iPhone й у вбудованих вікнах не показується) */
+function acSuggest(inp, getList, onPick) {
+  if (!inp) return; const box = document.createElement('div'); box.className = 'ac-list'; box.hidden = true;
+  inp.parentElement.classList.add('ac-host'); inp.after(box);
+  // порожнє поле — увесь список (прокручується), інакше — збіги
+  const show = () => { const all = getList(); if (!all.length) { box.hidden = true; return; } const q = brandKey(inp.value);
+    const st = all.filter(b => brandKey(b).startsWith(q)), inn = q ? all.filter(b => !brandKey(b).startsWith(q) && brandKey(b).includes(q)) : [];
+    const list = q ? [...st, ...inn].slice(0, 8) : all;
+    if (!list.length || (list.length === 1 && list[0] === inp.value)) { box.hidden = true; return; }
+    box.innerHTML = list.map(b => `<button type="button" data-b="${esc(b)}">${esc(b)}</button>`).join(''); box.hidden = false; };
+  inp.addEventListener('input', show); inp.addEventListener('focus', show); inp.addEventListener('click', () => { if (box.hidden) show(); });
+  inp.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 200));
+  // pointerdown лише тримає фокус у полі; вибір — на click, інакше на телефоні «фантомний» дотик
+  // після закриття списку влучав у поле під ним (Об’єм двигуна)
+  box.addEventListener('pointerdown', e => e.preventDefault());
+  box.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    inp.value = b.dataset.b; box.hidden = true; inp.dispatchEvent(new Event('change')); onPick?.(inp); });
+  const refresh = () => inp.classList.toggle('ac-input', getList().length > 0); refresh();
+  return { refresh, hide: () => { box.hidden = true; } };
+}
 function carSheet(x) {
   const isNew = !x; x = x || { make: '', model: '', year: '', engine: '', plate: '', vin: '' };
-  sheet(`<form><h3>${isNew ? 'Нове авто' : 'Дані авто'}</h3><div class="g2">${input('make', 'Марка', x.make, 'text', 'required')}${input('model', 'Модель', x.model)}</div>
-    <div class="g2">${input('engine', 'Об’єм двигуна', x.engine, 'text', 'inputmode="decimal"')}<label>Тип двигуна<select name="fuel"><option value="">—</option>${Object.entries(FUELS).map(([v, t]) => `<option value="${v}"${x.fuel === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g2">${input('year', 'Рік', x.year, 'text', 'inputmode="numeric" pattern="[0-9]*" maxlength="4"')}${input('plate', 'Номер', x.plate, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper"')}</div>${input('vin', 'VIN', x.vin, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper"')}<div class="g2">${input('buyDate', 'Дата купівлі', x.buyDate || '', 'date')}${input('buyKm', 'Пробіг при купівлі, км', x.buyKm ?? '', 'number', 'inputmode="numeric"')}</div>${assetsApi ? `<div class="cover-f"><span class="kind-l">Обкладинка</span><div class="cover-row">${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<span class="cover-empty">${CAR_SVG}</span>`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${x.photoId ? 'Замінити фото' : '+ Додати фото'}</button>${x.photoId ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div></div><small>Найкраще — фото збоку або спереду на однотонному фоні: картка сама підбере колір.</small></div>` : ''}${acts(false)}</form>`, el => {
+  sheet(`<form><h3>${isNew ? 'Нове авто' : 'Дані авто'}</h3><div class="g2">${input('make', 'Марка', x.make, 'text', 'required autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Напр. Toyota"')}${input('model', 'Модель', x.model, 'text', 'autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Напр. Corolla"')}</div>
+    <div class="g2">${input('engine', 'Об’єм двигуна', x.engine, 'text', 'inputmode="decimal" placeholder="Напр. 1.6"')}<label>Тип двигуна<select name="fuel"><option value="">—</option>${Object.entries(FUELS).map(([v, t]) => `<option value="${v}"${x.fuel === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g2">${input('year', 'Рік', x.year, 'text', 'inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Напр. 2015"')}${input('plate', 'Номер', x.plate, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="Держномер"')}</div>${input('vin', 'VIN', x.vin, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="17 символів, є в техпаспорті"')}<div class="g2">${input('buyDate', 'Дата купівлі', x.buyDate || '', 'date')}${input('buyKm', 'Пробіг при купівлі, км', x.buyKm ?? '', 'number', 'inputmode="numeric" placeholder="Напр. 120000"')}</div>${assetsApi ? `<div class="cover-f"><span class="kind-l">Обкладинка</span><div class="cover-row">${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${x.photoId ? 'Замінити фото' : '+ Додати фото'}</button>${x.photoId ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div></div><small>Найкраще — фото збоку або спереду на однотонному фоні: картка сама підбере колір.</small></div>` : ''}${acts(false)}</form>`, el => {
     if (!isNew) el.querySelector('.actions')?.insertAdjacentHTML('afterbegin', '<button type="button" class="btn danger icon-btn" id="carDel" aria-label="Видалити це авто"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button>');
     el.querySelector('#carDel')?.addEventListener('click', () => { close(); carDelSheet(x); });
     el.querySelector('input[name=engine]')?.addEventListener('input', e => { const i = e.target; if (i.value.includes(',')) { const p = i.selectionStart; i.value = i.value.replace(/,/g, '.'); try { i.setSelectionRange(p, p); } catch (er) {} } });
+    acSuggest(el.querySelector('input[name=make]'), () => CAR_BRANDS, i => i.form?.querySelector('[name=model]')?.focus());
+    const mAc = acSuggest(el.querySelector('input[name=model]'), () => modelsOf(el.querySelector('input[name=make]').value));
+    ['input', 'change'].forEach(ev => el.querySelector('input[name=make]').addEventListener(ev, () => mAc.refresh()));
     el.querySelectorAll('input.upper').forEach(i => i.addEventListener('input', () => { const p = i.selectionStart; i.value = i.value.toUpperCase(); try { i.setSelectionRange(p, p); } catch (e) {} }));
     let cover = null;   // нове авто: фото вибирається одразу, вантажиться при збереженні
     const drawCover = () => { const row = el.querySelector('.cover-row'); if (!row) return;
-      row.innerHTML = `${cover ? `<img src="${URL.createObjectURL(cover)}" alt="">` : `<span class="cover-empty">${CAR_SVG}</span>`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${cover ? 'Замінити фото' : '+ Додати фото'}</button>${cover ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div>`; bindCover(); };
+      row.innerHTML = `${cover ? `<img src="${URL.createObjectURL(cover)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${cover ? 'Замінити фото' : '+ Додати фото'}</button>${cover ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div>`; bindCover(); };
     const bindCover = () => {
       el.querySelector('#cvNew')?.addEventListener('click', () => { if (!isNew) { close(); return pickPhoto(); }
         const inp = fileInput(); inp.accept = 'image/*'; inp.onchange = async () => { const fl = inp.files[0]; if (!fl) return; cover = await shrink(fl); drawCover(); }; inp.click(); });
@@ -1583,7 +1721,7 @@ function carSheet(x) {
         confirmBox($('#modal'), 'Прибрати фото з обкладинки?', async () => { close(); if (await put('cars', { ...car(), photoId: null, heroBg: null, heroDark: false })) toast('Обкладинку прибрано'); }); }); };
     bindCover();
     el.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = e.target;
-      const v = { ...x, make: f.make.value.trim(), model: f.model.value.trim(), year: num(f.year.value), engine: f.engine.value.trim().replace(/,/g, '.'), fuel: f.fuel.value || null, plate: f.plate.value.trim().toUpperCase(), vin: f.vin.value.trim().toUpperCase(), buyDate: f.buyDate.value || null, buyKm: num(f.buyKm.value) };
+      const v = { ...x, make: normBrand(f.make.value), model: normModel(f.make.value, f.model.value), year: num(f.year.value), engine: f.engine.value.trim().replace(/,/g, '.'), fuel: f.fuel.value || null, plate: f.plate.value.trim().toUpperCase(), vin: f.vin.value.trim().toUpperCase(), buyDate: f.buyDate.value || null, buyKm: num(f.buyKm.value) };
       if ((v.buyKm != null) !== !!v.buyDate) return fieldErr(v.buyDate ? f.buyKm : f.buyDate, v.buyDate ? 'Вкажи пробіг при купівлі' : 'Вкажи дату купівлі');
       if (v.buyKm != null && odoList({ ...x, buyDate: null, buyKm: null }).some(o => o.date >= v.buyDate && o.km < v.buyKm)) return fieldErr(f.buyKm, 'Пізніші записи мають менший пробіг — перевір число');
       if (isNew) { v.id = uid(); v.odo = []; v.plan = [{ ...PLAN()[0], km: 7500 }];
