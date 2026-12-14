@@ -1102,3 +1102,19 @@ form.fs-manual .actions .fs-next{display:none}
 @keyframes shotbar{from{background-position:-50% 0}to{background-position:150% 0}}
 /* шапка: менший відступ під статус-баром (у встановленому застосунку) */
 .top{padding-top:max(14px,calc(var(--safe-t) - 6px))}
+/* ілюстрації в порожніх блоках */
+.hint-art{display:block;height:96px;width:auto;max-width:70%;margin:2px auto 12px;object-fit:contain}
+/* заголовки розділів ближче до свого блоку, далі від попереднього */
+.h-pic .h-ic{margin:-6px 0}
+main h2{margin-bottom:6px}
+main .row-head{margin-top:28px;margin-bottom:6px}
+main .row-head h2{margin-bottom:0}
+main :is(.row-head,h2) + *{margin-top:0!important}
+main :is(.row-head,h2) + div > :first-child{margin-top:0!important}
+/* єдиний ритм: від попереднього блоку до заголовка — 36px, від заголовка до свого блоку — 8px */
+main .row-head,main h2:not(.row-head h2){margin-top:36px;margin-bottom:8px}
+main .row-head h2{margin:0}
+main .blk > :is(.row-head,h2):first-child,main > :is(.row-head,h2):first-child{margin-top:8px}
+main .blk > :is(.row-head,h2):first-child{margin-top:0}
+main .blk + .blk,main .blk + :is(.row-head,h2){margin-top:32px}
+@media(min-width:1000px){main .blk{margin-bottom:32px}main .blk + .blk{margin-top:0}}

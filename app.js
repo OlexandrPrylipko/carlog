@@ -337,7 +337,7 @@ function viewHome() {
   </section>
   ${costCard(c)}
   <div class="row-head"><h2 class="h-pic">${hIc('tax', TL_IC.tax)}Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
-  ${!docGroups(c).length ? hint('Додай страховку, MOT чи Road tax — тут буде видно, скільки днів лишилось до кінця терміну.') : `<div class="tiles">${docGroups(c).map(t => { const d = t.all[0], st = docStatus(d), dl = d ? daysTo(d.to) : null;
+  ${!docGroups(c).length ? hint('Додай страховку, MOT чи Road tax — тут буде видно, скільки днів лишилось до кінця терміну.', 'docs') : `<div class="tiles">${docGroups(c).map(t => { const d = t.all[0], st = docStatus(d), dl = d ? daysTo(d.to) : null;
     return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small>${d ? 'до ' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
   ${totalsBlock(c)}
@@ -350,7 +350,7 @@ function setInterval_(c, v) {
   const plan = c.plan.some(p => p.id === 'oil') ? c.plan.map(p => p.id === 'oil' ? { ...p, km: v } : p) : [{ ...PLAN()[0], km: v }, ...c.plan];
   put('cars', { ...c, plan }).then(ok => ok && toast(`Інтервал ТО: ${km(v)}`));
 }
-const hint = t => `<section class="card next hint"><p class="muted">${t}</p></section>`;
+const hint = (t, art) => `<section class="card next hint">${art ? `<img class="hint-art" src="empty-${art}.webp" alt="" aria-hidden="true">` : ''}<p class="muted">${t}</p></section>`;
 function nextInfo(c) {
   const rs = c.plan.map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null);
   if (!rs.length) return null;
@@ -381,7 +381,7 @@ function maybeRemind(c) {
 function nextService(c, link) {
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('svc', TL_IC.svc)}Наступне ТО</h2><button class="link" data-act="svc-new">+ Записати ТО</button></div>`;
   const rs = c.plan.map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null);
-  if (!rs.length) return head + hint('Додай перше ТО, щоб порахувати наступне.');
+  if (!rs.length) return head + hint('Додай перше ТО, щоб порахувати наступне.', 'next');
   const realMin = Math.min(...rs.map(r => r.kLeft));
   const batch = rs.filter(r => r.kLeft <= realMin + 1000);
   const minLeft = realMin;
@@ -443,7 +443,7 @@ function timeline(c) {
   const docDays = new Set(D.docs.filter(d => d.carId === c.id).map(d => d.from));
   (c.odo || []).filter(o => /^MOT/i.test(o.src || '') && !docDays.has(o.date)).forEach(o => ev.push({ t: 'mot', date: o.date, title: 'MOT', sub: km(o.km), cost: null, act: 'go-docs', id: 'mot' }));
   ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1)));
-  if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.')}`;
+  if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.', 'timeline')}`;
   const list = tlAll ? ev : ev.slice(0, 5);
   return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
     <button class="tl-row" data-act="${e.act}" data-id="${esc(e.id)}">
@@ -472,7 +472,7 @@ function yearKm(c) {
 let ykAll = false;
 function yearBlock(c) {
   const all = yearKm(c);
-  if (!all.length) return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.');
+  if (!all.length) return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.', 'miles');
   const max = Math.max(...all.map(y => y.v), 1), ys = ykAll ? all : all.slice(0, 5);
   return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div><section class="card yk">${ys.map(y => `<div class="yk-row">
     <span class="yk-y">${y.y}</span>
@@ -504,7 +504,7 @@ function totalsBlock(c) {
     { t: 'fine', name: 'Штрафи', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'fine').map(x => x.cost)) },
     { t: 'other', name: 'Інше', v: sum(D.expenses.filter(x => x.carId === c.id && !['wash', 'tire', 'fine', 'parking', 'toll'].includes(x.type)).map(x => x.cost)) }
   ].filter(r => r.v > 0).sort((a, b) => b.v - a.v);
-  const total = sum(rows.map(r => r.v)); if (!total) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.');
+  const total = sum(rows.map(r => r.v)); if (!total) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.', 'costs');
   const pct = v => total ? Math.round(v / total * 100) : 0;
   return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2><section class="card tot">
     ${rows.map(r => `<button type="button" class="tot-row" data-act="tot-go" data-id="${r.t}">
@@ -560,7 +560,7 @@ function recsBlock(c) {
   const open = D.recs.filter(r => r.carId === c.id && !r.done).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     closed = D.recs.filter(r => r.carId === c.id && r.done).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('fuel', HI.CLIP)}Рекомендації СТО</h2><button class="link" data-act="rec-new">+ Додати</button></div>`;
-  if (!open.length && !closed.length) return head + hint('Відкритих рекомендацій немає. Тут з’являться поради з СТО.') + '\n  ';
+  if (!open.length && !closed.length) return head + hint('Відкритих рекомендацій немає. Тут з’являться поради з СТО.', 'recs') + '\n  ';
   return `${head}<section class="card tl recs-card">
     ${open.length ? open.map(recLine).join('') : '<p class="muted rec-none">Відкритих рекомендацій немає.</p>'}
     ${recsDoneOpen ? closed.map(recLine).join('') : ''}
@@ -598,7 +598,7 @@ function viewHistory() {
       ...als.filter(a => yearF === 'all' || a.date.startsWith(yearF)).map(a => ({ d: a.date, k: a.km, html: () => alignCard(a) }))]
       .sort((a, b) => b.d.localeCompare(a.d) || (b.k ?? -1) - (a.k ?? -1));
     body = `
-      ${mix.length ? `<section class="card tl svc-list">${(svcAll ? mix : mix.slice(0, 5)).map(m => m.html()).join('')}${mix.length > 5 ? `<button class="link more" data-act="svc-all">${svcAll ? 'Згорнути' : `Показати всі (${mix.length})`}</button>` : ''}</section>` : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.')}`;
+      ${mix.length ? `<section class="card tl svc-list">${(svcAll ? mix : mix.slice(0, 5)).map(m => m.html()).join('')}${mix.length > 5 ? `<button class="link more" data-act="svc-all">${svcAll ? 'Згорнути' : `Показати всі (${mix.length})`}</button>` : ''}</section>` : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.', 'history')}`;
   }
   return `${nextService(c)}
   ${recsBlock(c)}
@@ -608,7 +608,7 @@ function viewHistory() {
     <div class="chips-f">${['all', ...years].map(y => `<button class="fchip${yearF === y ? ' on' : ''}" data-act="year" data-id="${y}">${y === 'all' ? 'Усі роки' : y}</button>`).join('')}</div>
     <input type="search" id="q" placeholder="Пошук: фільтр салону, EKF118A, ланцюг…" value="${esc(query)}" aria-label="Пошук по історії" autocomplete="off">
   </div>` : ''}
-  <div id="hres">${all.length ? body : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.')}</div>
+  <div id="hres">${all.length ? body : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.', 'history')}</div>
   <h2 class="h-pic">${hIc('tax', HI.CAL)}Інтервал ТО</h2>
   <section class="card intv">
     <div class="intv-presets">${[5000, 7500, 10000, 15000].map(v => `<button class="fchip${(car().plan.find(p => p.id === 'oil') || {}).km === v ? ' on' : ''}" data-act="intv" data-id="${v}">${km(v)}</button>`).join('')}</div>
@@ -731,7 +731,7 @@ function fuelStatsList(c, from, to) {
 function costCard(c) {
   const y = yearStats(c), f = y ? y.fuel : fuelStats(c);
   const title = `<div class="row-head"><h2 class="h-info h-pic">${hIc('mot', HI.GAUGE)}Статистика за рік<button class="info-i" data-act="stat-info" aria-label="Як рахується статистика"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>`;
-  if ((!y || y.perKm == null) && f.per100 == null) return title + hint('Додай ТО, заправки чи пробіг — тут з’явиться вартість кілометру та витрата пального за рік.');
+  if ((!y || y.perKm == null) && f.per100 == null) return title + hint('Додай ТО, заправки чи пробіг — тут з’явиться вартість кілометру та витрата пального за рік.', 'stats');
   const cons = f.per100 == null ? '—' : f.per100.toLocaleString(LOC(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '<small> л/100 км</small>';
   return `${title}<section class="card cost"><div class="cost-main">
     <div class="cost-cell"><small>Вартість кілометру</small><div class="cost-big">${y && y.perKm != null ? cents(y.perKm) : '—'}</div></div>
@@ -756,7 +756,7 @@ function statInfo(c) {
 const fPrice = f => +f.price > 0 ? +f.price : (+f.total > 0 && +f.liters > 0 ? +f.total / +f.liters : null);
 function priceChart(c) {
   const pts = fuelOf(c).filter(f => f.date && fPrice(f)).map(f => ({ t: Date.parse(f.date), p: fPrice(f), d: f.date }));
-  if (pts.length < 2) return `<h2 class="h-pic">${hIc('park', ICO.chart)}Ціна пального</h2>` + hint('Після двох заправок з ціною за літр тут з’явиться графік, як змінюється ціна.');
+  if (pts.length < 2) return `<h2 class="h-pic">${hIc('park', ICO.chart)}Ціна пального</h2>` + hint('Після двох заправок з ціною за літр тут з’явиться графік, як змінюється ціна.', 'price');
   const W = 320, H = 150, L = 8, R = 8, T = 16, B = 22;
   let t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 === t0) t1 = t0 + 864e5;
   let lo = Math.min(...pts.map(x => x.p)), hi = Math.max(...pts.map(x => x.p)); const pad = Math.max((hi - lo) * .25, .02); lo -= pad; hi += pad;
@@ -799,7 +799,7 @@ function viewFuel() {
     <div><small>Запас ходу (повний бак)</small><b>${range ? '≈ ' + km(range) : '—'}</b></div>
     <div><small>Всього</small><b>${eur(f.spent || 0)} · ${n1(f.liters, 0)} л</b></div>
   </section>
-  ${!list.length ? hint('Додай першу заправку — тут з’являться середня витрата, ціна кілометру й запас ходу.') : `<p class="muted small">${f.exact ? 'Середня витрата рахується між першою й останньою заправкою до повного бака.' : 'Поки витрата приблизна. Щоб була точною, потрібні хоча б дві заправки з галочкою «до повного бака».'}</p>`}
+  ${!list.length ? hint('Додай першу заправку — тут з’являться середня витрата, ціна кілометру й запас ходу.', 'fuel') : `<p class="muted small">${f.exact ? 'Середня витрата рахується між першою й останньою заправкою до повного бака.' : 'Поки витрата приблизна. Щоб була точною, потрібні хоча б дві заправки з галочкою «до повного бака».'}</p>`}
   ${priceChart(c)}
   ${list.length ? `<div class="row-head"><h2 class="h-pic">${hIc('fuel', TL_IC.fuel)}Заправки</h2><button class="link" data-act="fuel-new">+ Заправка</button></div><div class="fl">${list.map(x => { const sg = seg(x);
     const cls = sg && sg.l100 != null && f.per100 != null ? (sg.l100 <= f.per100 * 1.05 ? 'good' : 'bad') : '';
@@ -953,7 +953,7 @@ function viewDocs() {
   const arch = D.docs.filter(d => d.carId === c.id && isExp(d)).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
   const archBlk = arch.length ? `<h2 class="h-pic">${hIc('other', HI.ARCH)}Архів</h2><section class="card tl arch-card">${(archOpen ? arch : arch.slice(0, 5)).map(d => `<button class="tl-row arch-row" data-act="doc-open" data-id="${esc(d.id)}"><span class="tl-main"><b>${esc(docTitle(d))}</b><small>діяв до ${fmtD(d.to)}${d.number ? ' · ' + esc(d.number) : ''}</small></span><span class="tl-sum">${d.cost != null ? eur(d.cost) : ''}</span></button>`).join('')}${arch.length > 5 ? `<button class="link more" data-act="arch-toggle">${archOpen ? 'Згорнути' : `Показати всі (${arch.length})`}</button>` : ''}</section>` : '';
   const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-tax h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.tax}</svg></span>Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>`;
-  if (!gs.length) return head + hint('Додай документ — страховку, техогляд, дорожній податок чи будь-який інший. Назву вкажеш сам.') + archBlk;
+  if (!gs.length) return head + hint('Додай документ — страховку, техогляд, дорожній податок чи будь-який інший. Назву вкажеш сам.', 'docs') + archBlk;
   return head + gs.map(t => { const all = t.all, d = all[0], st = docStatus(d), dl = daysTo(d.to);
     return `<button class="card doc doc-c" id="doc-${esc(t.key)}" data-act="doc-open" data-id="${esc(d.id)}">
       <span class="doc-head"><b>${esc(t.name)}</b><span class="badge s-${st}">${dl < 0 ? `прострочено ${-dl} дн.` : dl === 0 ? 'сьогодні' : `ще ${dl} дн.`}</span></span>
@@ -1145,7 +1145,7 @@ function tireDetail(t) {
 function tiresBlock(c) {
   const all = c.tires || [], cur = all.find(t => !t.removedDate && !t.stored), stored = all.find(t => !t.removedDate && t.stored), now = curKm(c);
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('tire', TL_IC.tire)}Шини</h2><button class="link" data-act="tire-new">+ Додати</button></div>`;
-  if (!cur && !stored) return head + hint('Додай шини, які стоять зараз: марку, розмір, сезон і рік з DOT-коду. Тут буде видно пробіг на них і вік.');
+  if (!cur && !stored) return head + hint('Додай шини, які стоять зараз: марку, розмір, сезон і рік з DOT-коду. Тут буде видно пробіг на них і вік.', 'tire');
   /* історія: усі періоди, коли комплекти стояли на авто */
   const hist = all.filter(t => t.removedDate).map(t => ({ t, from: [t.date, ...(t.periods || []).map(p => p.from)].filter(Boolean).sort()[0], to: t.removedDate, kmT: tireKm(t, now) }))
     .sort((x, y) => (y.to || '').localeCompare(x.to || ''));
@@ -1170,7 +1170,7 @@ let alOpen = false;
 function alignBlock(c) {
   const list = alignList(c);
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('align', TL_IC.align)}Розвал-сходження</h2><button class="link" data-act="align-new">+ Додати</button></div>`;
-  if (!list.length) return head + hint('Тут з’явиться останній розвал-сходження: дата підтягнеться з накладної ТО або додай вручну.');
+  if (!list.length) return head + hint('Тут з’явиться останній розвал-сходження: дата підтягнеться з накладної ТО або додай вручну.', 'align');
   const s = list[0], d = Math.floor((Date.now() - Date.parse(s.date)) / 864e5);
   const ago = d < 1 ? 'сьогодні' : d < 31 ? d + ' дн. тому' : d < 365 ? Math.round(d / 30.4) + ' міс тому' : (d / 365.25).toFixed(1).replace('.', ',') + ' р. тому';
   const on = curKm(c) != null && s.km != null ? curKm(c) - s.km : null;
@@ -1251,7 +1251,7 @@ function expBlock(c, type, title, ic, act, hintTxt) {
   const list = D.expenses.filter(x => x.carId === c.id && x.type === type).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   /* ТЕСТ: векторна іконка біля заголовка (прибрати після тесту) */
   const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-${ic} h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>${title}</h2><button class="link" data-act="${act}">+ Додати</button></div>`;
-  if (!list.length) return head + hint(hintTxt);
+  if (!list.length) return head + hint(hintTxt, ic);
   const one = { fine: 'Штраф', parking: 'Паркінг', toll: 'Плата за дорогу' }[type], open = listOpen[type];
   const rows = (open ? list : list.slice(0, 5)).map(x => `<button class="tl-row" data-act="exp-edit" data-id="${esc(x.id)}">
       <span class="tl-ic tl-${ic}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>
@@ -1303,7 +1303,7 @@ const agoTxt = date => { const d = Math.floor((Date.now() - Date.parse(date)) / 
 function washBlock(c) {
   const list = D.expenses.filter(x => x.carId === c.id && x.type === 'wash').map(x => ({ ...x, price: x.cost })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('wash', TL_IC.wash)}Мийки</h2><button class="link" data-act="wash-new">+ Додати</button></div>`;
-  if (!list.length) return head + hint('Записуй мийки — тут буде видно, коли була остання, скільки разів цього року і скільки на це пішло.');
+  if (!list.length) return head + hint('Записуй мийки — тут буде видно, коли була остання, скільки разів цього року і скільки на це пішло.', 'wash');
   const y = String(new Date().getFullYear()), yl = list.filter(w => (w.date || '').startsWith(y)), ys = yl.reduce((a, w) => a + (w.price || 0), 0);
   const rows = (washOpen ? list : list.slice(0, 5)).map(w => `<button class="tl-row" data-act="wash-open" data-id="${esc(w.id)}">
       <span class="tl-ic tl-wash"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.wash}</svg></span>
@@ -1313,7 +1313,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.3.2 · альфа';
+const APP_VER = '0.3.3 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
