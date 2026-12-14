@@ -997,7 +997,7 @@ Reply with only JSON: {"type":"insurance"|"mot"|"tax"|null,"title":string|null,"
       const t = DTYPES.find(x => x.id === r.type);
       if (t) { d.type = t.id; set('title', t.name); } else if (r.title && !f.title.value) set('title', String(r.title).slice(0, 60));
       if (okD(r.from) && r.from <= iso(today())) set('from', r.from); if (okD(r.to)) set('to', r.to);
-      set('number', r.number ? String(r.number).slice(0, 40) : null); set('issuer', r.issuer ? String(r.issuer).slice(0, 60) : null); set('cost', num(r.cost));
+      set('number', r.number ? String(r.number).slice(0, 40) : null); set('issuer', r.issuer ? String(r.issuer).slice(0, 60) : null); if (num(r.cost) != null) set('cost', window.LANG === 'en' ? num(r.cost).toFixed(2) : num(r.cost).toFixed(2).replace('.', ','));
       return r.note ? String(r.note).slice(0, 200) : '';
     });
     f0.onsubmit = async e => { e.preventDefault(); const f = e.target;
@@ -1313,7 +1313,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.3.0 · альфа';
+const APP_VER = '0.3.1 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1574,30 +1574,8 @@ function svcSheet(s) {
     <label>Нотатки<textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>${filesField(s.files, 'Накладні')}</div>${acts(!isNew)}</form>`, el => {
     const f = el.querySelector('form'), rows = el.querySelector('#irows'); const files = [...(s.files || [])]; mountFiles(el, files);
     /* новий запис: спершу фото/PDF накладної, або «Ввести вручну» */
-    const status = el.querySelector('.ai-status'), shots = {}; let busy = false, again = false;
-    const mode = m => { f.classList.toggle('fs-photo', m === 'photo'); f.classList.toggle('fs-manual', m === 'manual'); };
-    if (canAuto) {
-      mode('photo');
-      const acts_ = f.querySelector('.actions'), manB = document.createElement('button'), phB = document.createElement('button');
-      manB.type = phB.type = 'button'; manB.className = 'btn ghost fs-to-man fs-ib'; phB.className = 'btn ghost fs-to-photo fs-ib';
-      manB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Ввести вручну</span>';
-      phB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Додати фото</span>';
-      acts_.prepend(manB); acts_.prepend(phB);
-      manB.onclick = () => { mode('manual'); if (!busy) status.textContent = ''; };
-      phB.onclick = () => { mode('photo'); if (!busy) status.textContent = HINT; };
-      el.querySelectorAll('.shot').forEach(slot => { const inp = slot.querySelector('input');
-        inp.onchange = async () => { const file = inp.files[0]; if (!file) return;
-          const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-          let imgs = []; try { imgs = isPdf ? await pdfToImages(file, 3) : [await shrink(file, 1800)]; } catch (e) { imgs = []; }
-          shots[slot.dataset.k] = { file, imgs, isPdf }; slot.classList.add('has');
-          slot.querySelector('.shot-ph').innerHTML = imgs[0] ? `<img src="${URL.createObjectURL(imgs[0])}" alt=""><small class="shot-l">${isPdf ? 'PDF' : 'Фото'} ✓</small>` : `${FILE_ICON}<small class="shot-l">${esc(file.name)}</small>`;
-          recognize(); }; });
-    }
-    async function recognize() {
-      if (busy) { again = true; return; }
-      const imgs = Object.values(shots).flatMap(x => x.imgs).slice(0, 4);
-      if (!imgs.length) { status.textContent = 'Не вдалося прочитати файл — заповни поля вручну.'; mode('manual'); return; }
-      busy = true; status.textContent = 'Розпізнаю накладну… (до хвилини)';
+    const shots = {};
+    if (canAuto) photoMode(f, el, HINT, shots, async imgs => {
       const lang = window.LANG === 'en' ? 'English' : 'Ukrainian';
       const prompt = `Photos/pages of a car service (garage) invoice, usually from Cyprus (Greek or English). Today is ${iso(today())}. The user's currency is ${cur().code}.
 Read: invoice date, invoice number, odometer/mileage in km if printed, garage name (short, e.g. "EN Autoexpert, Limassol"), total amount paid (incl. VAT), and every line item (parts and labour) with part code if printed and its line price (incl. VAT if the invoice shows it that way; otherwise as printed).
@@ -1605,24 +1583,18 @@ Translate item names into short ${lang} names (e.g. "Oil filter" -> "${lang === 
 Decide kind: "plan" for routine maintenance (oil, filters, scheduled service), "unplan" for repairs, "tuning" for upgrades/cosmetic.
 Reply with only JSON: {"date":"YYYY-MM-DD"|null,"invoice":string|null,"km":number|null,"garage":string|null,"total":number|null,"kind":"plan"|"unplan"|"tuning"|null,"items":[{"name":string,"code":string|null,"price":number|null}],"note":string|null}
 Use dot decimals, null for anything unreadable. "note" = a short ${lang} remark only if something is unclear.`;
-      try {
-        const r = await sampleApi.json(prompt, { images: imgs });
-        if (r && typeof r === 'object') {
+      const r = await sampleApi.json(prompt, { images: imgs });
+      if (!r || typeof r !== 'object') return false;
           const set = (k, v) => { if (v != null && v !== '' && f[k]) f[k].value = v; };
           if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) && r.date <= iso(today())) set('date', r.date);
-          set('invoice', r.invoice ? String(r.invoice).slice(0, 30) : null); set('total', num(r.total));
+          set('invoice', r.invoice ? String(r.invoice).slice(0, 30) : null); if (num(r.total) != null) set('total', window.LANG === 'en' ? num(r.total).toFixed(2) : num(r.total).toFixed(2).replace('.', ','));
           if (num(r.km) != null) set('km', Math.round(num(r.km)));
           if (r.garage) set('garage', String(r.garage).slice(0, 60));
           if (r.kind && SVC_KINDS[r.kind]) { const rb = f.querySelector(`input[name=kind][value="${r.kind}"]`); if (rb) { rb.checked = true; rb.dispatchEvent(new Event('change')); } }
           const its = Array.isArray(r.items) ? r.items.filter(i => i && i.name).slice(0, 40).map(i => ({ name: String(i.name).slice(0, 80), code: i.code ? String(i.code).slice(0, 40) : '', price: num(i.price) })) : [];
           if (its.length) { rows.innerHTML = its.map(itemRow).join(''); rows.dispatchEvent(new Event('change')); syncAdd(); }
-          mode('manual');
-          status.textContent = (r.note ? String(r.note).slice(0, 200) + ' ' : '') + 'Перевір поля й натисни «Зберегти».';
-        } else { status.textContent = 'Не вдалося розпізнати — заповни поля вручну.'; mode('manual'); }
-      } catch (e) {
-        status.textContent = /429|rate/i.test(String(e)) ? 'Забагато запитів, спробуй трохи пізніше або заповни вручну.' : 'Не вдалося розпізнати — заповни поля вручну.'; mode('manual');
-      } finally { busy = false; if (again) { again = false; recognize(); } }
-    }
+      return r.note ? String(r.note).slice(0, 200) : '';
+    });
     const addB = el.querySelector('[data-x=iadd]');
     const syncAdd = () => { const last = [...rows.querySelectorAll('[name=iname]')].pop(); addB.hidden = !!last && !last.value.trim(); };
     addB.onclick = () => { rows.insertAdjacentHTML('beforeend', itemRow()); syncAdd(); [...rows.querySelectorAll('[name=iname]')].pop()?.focus(); };
@@ -1644,32 +1616,40 @@ Use dot decimals, null for anything unreadable. "note" = a short ${lang} remark 
 }
 /* фото-режим для форм: слоти «1/2», кнопки «Ввести вручну» / «Додати фото», розпізнавання */
 function photoMode(f, el, HINT, shots, run) {
-  const status = el.querySelector('.ai-status'); let busy = false, again = false;
+  /* фото-режим: кожне додане фото/PDF одразу розпізнається; на плитках — індикатор, потім ✓ або «!»; «Далі» веде до заповнених полів */
+  const status = el.querySelector('.ai-status'); let busy = false, again = false, note = '', okRun = false;
   const mode = m => { f.classList.toggle('fs-photo', m === 'photo'); f.classList.toggle('fs-manual', m === 'manual'); };
   mode('photo');
-  const acts_ = f.querySelector('.actions'), manB = document.createElement('button'), phB = document.createElement('button');
-  manB.type = phB.type = 'button'; manB.className = 'btn ghost fs-to-man fs-ib'; phB.className = 'btn ghost fs-to-photo fs-ib';
+  const acts_ = f.querySelector('.actions'), manB = document.createElement('button'), phB = document.createElement('button'), nextB = document.createElement('button');
+  manB.type = phB.type = nextB.type = 'button'; manB.className = 'btn ghost fs-to-man fs-ib'; phB.className = 'btn ghost fs-to-photo fs-ib'; nextB.className = 'btn fs-next'; nextB.hidden = true; nextB.textContent = 'Далі';
   manB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Ввести вручну</span>';
   phB.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Додати фото</span>';
-  acts_.prepend(manB); acts_.prepend(phB);
-  manB.onclick = () => { mode('manual'); if (!busy) status.textContent = ''; };
-  phB.onclick = () => { mode('photo'); if (!busy) status.textContent = HINT; };
+  acts_.prepend(manB); acts_.prepend(phB); acts_.append(nextB);
+  const slots = () => [...el.querySelectorAll('.shot')].filter(x => shots[x.dataset.k]);
+  const mark = state => slots().forEach(slot => { const ph = slot.querySelector('.shot-ph'); slot.dataset.st = state; ph.querySelector('.shot-st')?.remove();
+    ph.insertAdjacentHTML('beforeend', state === 'busy' ? '<span class="shot-st busy"><i class="spin"></i></span>' : state === 'ok' ? '<span class="shot-st ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : '<span class="shot-st bad">!</span>'); });
+  const say = t => { if (!f.classList.contains('fs-manual')) status.textContent = t; };
+  manB.onclick = () => { mode('manual'); status.textContent = ''; };
+  phB.onclick = () => { mode('photo'); status.textContent = busy ? 'Розпізнаю… Якщо інтернет повільний, це може зайняти до хвилини.' : okRun ? 'Готово! Натисни «Далі», щоб перевірити поля.' : HINT; };
+  nextB.onclick = () => { mode('manual'); status.textContent = (note ? note + ' ' : '') + 'Перевір поля й натисни «Зберегти».'; };
   const go = async () => {
     if (busy) { again = true; return; }
     const imgs = Object.values(shots).flatMap(x => x.imgs).slice(0, 4);
-    if (!imgs.length) { status.textContent = 'Не вдалося прочитати файл — заповни поля вручну.'; mode('manual'); return; }
-    busy = true; status.textContent = 'Розпізнаю… (до хвилини)';
-    try { const note = await run(imgs, status, mode); mode('manual');
-      status.textContent = note === false ? 'Не вдалося розпізнати — заповни поля вручну.' : (note ? note + ' ' : '') + 'Перевір поля й натисни «Зберегти».'; }
-    catch (e) { mode('manual'); status.textContent = /429|rate/i.test(String(e)) ? 'Забагато запитів, спробуй трохи пізніше або заповни вручну.' : 'Не вдалося розпізнати — заповни поля вручну.'; }
+    if (!imgs.length) { mark('bad'); say('Не вдалося прочитати файл — натисни на нього, щоб замінити, або «Ввести вручну».'); return; }
+    busy = true; nextB.hidden = true; mark('busy'); say('Розпізнаю… Якщо інтернет повільний, це може зайняти до хвилини.');
+    try { const r = await run(imgs, status, mode); okRun = r !== false; note = okRun ? (r || '') : '';
+      if (!again) { mark(okRun ? 'ok' : 'bad'); nextB.hidden = !okRun;
+        say(okRun ? 'Готово! Натисни «Далі», щоб перевірити поля, або додай ще сторінку.' : 'Не вдалося розпізнати — натисни на фото, щоб замінити, або «Ввести вручну».'); } }
+    catch (e) { okRun = false; if (!again) { mark('bad');
+      say(/429|rate/i.test(String(e)) ? 'Забагато запитів, спробуй трохи пізніше або заповни вручну.' : 'Не вдалося розпізнати — натисни на фото, щоб спробувати ще раз, або «Ввести вручну».'); } }
     finally { busy = false; if (again) { again = false; go(); } }
   };
   el.querySelectorAll('.shot').forEach(slot => { const inp = slot.querySelector('input');
-    inp.onchange = async () => { const file = inp.files[0]; if (!file) return;
+    inp.onchange = async () => { const file = inp.files[0]; if (!file) return; inp.value = '';
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
       let imgs = []; try { imgs = isPdf ? await pdfToImages(file, 3) : [await shrink(file, 1800)]; } catch (e) { imgs = []; }
       shots[slot.dataset.k] = { file, imgs, isPdf }; slot.classList.add('has');
-      slot.querySelector('.shot-ph').innerHTML = imgs[0] ? `<img src="${URL.createObjectURL(imgs[0])}" alt=""><small class="shot-l">${isPdf ? 'PDF' : 'Фото'} ✓</small>` : `${FILE_ICON}<small class="shot-l">${esc(file.name)}</small>`;
+      slot.querySelector('.shot-ph').innerHTML = imgs[0] ? `<img src="${URL.createObjectURL(imgs[0])}" alt=""><small class="shot-l">${isPdf ? 'PDF' : 'Фото'}</small>` : `${FILE_ICON}<small class="shot-l">${esc(file.name)}</small>`;
       go(); }; });
 }
 function readItems(f) { return [...f.querySelectorAll('.irow')].map(r => ({ name: r.querySelector('[name=iname]').value.trim(), code: r.querySelector('[name=icode]').value.trim(), qty: 1, price: num(r.querySelector('[name=iprice]').value) })).filter(i => i.name || i.code); }
