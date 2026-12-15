@@ -1313,7 +1313,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.3.3 · альфа';
+const APP_VER = '0.3.4 · альфа';
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1358,6 +1358,24 @@ function render() {
   const iv = $('#intvIn'); if (iv) iv.addEventListener('change', () => setInterval_(car(), num(iv.value)));
   const w = $('#warnKm'); if (w) w.addEventListener('change', () => { D.settings.warnKm = Math.max(0, num(w.value) ?? 1000); putSettings(); toast('Збережено'); });
 }
+/* Розкладає блоки у дві колонки так, щоб їхня висота була якомога ближчою.
+   Блоків небагато (до ~12), тож перебираємо всі розкладки; при рівності — та, що ближча до порядку читання. */
+let balT;
+function balanceCols(L, R, blks) {
+  blks.forEach(b => L.append(b)); const hs = blks.map(b => b.offsetHeight + 32), n = blks.length; L.replaceChildren();
+  let best = null;
+  if (n <= 14) {
+    for (let m = 0; m < 1 << n; m++) {
+      if (m & 1) continue; // перший блок завжди ліворуч
+      let hl = 0, hr = 0, inv = 0;
+      for (let i = 0; i < n; i++) { if (m >> i & 1) hr += hs[i]; else hl += hs[i]; if (i && ((m >> i & 1) !== (m >> (i - 1) & 1))) inv++; }
+      const score = Math.abs(hl - hr) + inv * 4;
+      if (!best || score < best.s) best = { s: score, m };
+    }
+  }
+  if (best) blks.forEach((b, i) => (best.m >> i & 1 ? R : L).append(b));
+  else { let hl = 0, hr = 0; blks.forEach((b, i) => { if (hl <= hr) { L.append(b); hl += hs[i]; } else { R.append(b); hr += hs[i]; } }); }
+}
 /* Групує вміст сторінки в блоки «заголовок + картка» — на десктопі вони стають у дві колонки */
 function groupBlocks(root) {
   const out = []; let blk = null;
@@ -1375,10 +1393,9 @@ function groupBlocks(root) {
   const cols = document.createElement('div'); cols.className = 'cols';
   const L = document.createElement('div'), R = document.createElement('div'); L.className = R.className = 'col';
   cols.append(L, R); root.replaceChildren(...out.filter(b => b.classList.contains('wide')), cols);
-  narrow.forEach(b => L.append(b)); const hs = narrow.map(b => b.offsetHeight); L.replaceChildren();
-  let hl = 0, hr = 0;
-  if (view === 'history') { narrow.forEach(b => (b.querySelector('#hres') ? R : L).append(b)); return; }
-  narrow.forEach((b, i) => { if (hl <= hr) { L.append(b); hl += hs[i]; } else { R.append(b); hr += hs[i]; } });
+  balanceCols(L, R, narrow);
+  /* картинки довантажуються пізніше й змінюють висоту блоків — перебалансовуємо */
+  root.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { clearTimeout(balT); balT = setTimeout(() => L.isConnected && balanceCols(L, R, narrow), 80); }, { once: true }); });
 }
 let rsT; let wasWide = matchMedia('(min-width:1000px)').matches;
 addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { const w = matchMedia('(min-width:1000px)').matches; if (w || w !== wasWide) { wasWide = w; if (!$('#modal').hidden && document.activeElement?.closest('#modal')) return; const y = scrollY; render(); scrollTo(0, y); } }, 200); });

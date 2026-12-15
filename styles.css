@@ -1118,3 +1118,17 @@ main .blk > :is(.row-head,h2):first-child,main > :is(.row-head,h2):first-child{m
 main .blk > :is(.row-head,h2):first-child{margin-top:0}
 main .blk + .blk,main .blk + :is(.row-head,h2){margin-top:32px}
 @media(min-width:1000px){main .blk{margin-bottom:32px}main .blk + .blk{margin-top:0}}
+/* ПК: увесь застосунок (меню + контент) не ширший за 1280px і по центру екрана */
+@media(min-width:1000px){
+  :root{--gut:max(0px,calc((100vw - 1280px) / 2))}
+  body{padding-left:calc(232px + var(--gut));padding-right:var(--gut)}
+  .tabs{left:var(--gut)}
+  main{max-width:none}
+  .toast{margin-left:calc(116px + var(--gut) / 2)}
+}
+@media(min-width:1281px){.tabs{border-left:1px solid var(--line)}}
+
+/* мінімальна ширина макета — 360px */
+html{min-width:360px}
+/* останній елемент блоку не додає власного нижнього відступу — відстань між блоками всюди однакова */
+.blk > :last-child{margin-bottom:0!important}

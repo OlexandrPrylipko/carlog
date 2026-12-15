@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>/* екрани вужчі за 360px (дуже старі чи складані телефони): показуємо макет 360px, зменшений під екран — без горизонтального скролу */
+(function(){var w=Math.min(screen.width,screen.height);if(w&&w<360&&matchMedia('(pointer:coarse)').matches){document.querySelector('meta[name=viewport]').setAttribute('content','width=360,viewport-fit=cover');}})();</script>
 <meta name="theme-color" content="#0d5c63">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
