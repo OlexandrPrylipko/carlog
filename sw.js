@@ -1,5 +1,5 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612151432';
+const CACHE = 'carlog-v202612151447';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'cloud.js', 'supabase.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'empty.jpg', 'empty-svc.jpg', 'empty-fuel.jpg', 'empty-care.jpg', 'empty-misc.jpg', 'car-default.jpg', 'car-thumb.jpg', 'car-default-43.jpg', 'empty-fine.webp', 'empty-toll.webp', 'empty-park.webp', 'empty-docs.webp', 'empty-tire.webp', 'empty-wash.webp', 'empty-fuel.webp', 'empty-price.webp', 'empty-costs.webp', 'empty-miles.webp', 'empty-timeline.webp', 'empty-stats.webp', 'empty-next.webp', 'empty-recs.webp', 'empty-align.webp', 'empty-history.webp'];

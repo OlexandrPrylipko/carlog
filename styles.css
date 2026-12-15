@@ -1132,3 +1132,19 @@ main .blk + .blk,main .blk + :is(.row-head,h2){margin-top:32px}
 html{min-width:360px}
 /* останній елемент блоку не додає власного нижнього відступу — відстань між блоками всюди однакова */
 .blk > :last-child{margin-bottom:0!important}
+/* вартість кілометру над шкалою пробігу */
+.yk-mid{display:flex;flex-direction:column;gap:3px;min-width:0;margin-top:-13px}
+.yk-c{font-size:9.5px;line-height:10px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* бренд у меню: більша іконка, під назвою — версія */
+@media(min-width:1000px){
+  .brand img{width:72px;height:72px;border-radius:18px}
+  .brand{gap:12px}
+  .brand-t{display:flex;flex-direction:column;line-height:1.15}
+  .brand-t b{font-size:22px}
+  .brand-t small{font-size:14px;font-weight:500;color:var(--muted);margin-top:3px}
+  .brand{padding:0 8px 12px;margin-bottom:6px;gap:14px}
+  .tabs{padding-top:12px}
+}
+
+.tile small.nw{white-space:nowrap}

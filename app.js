@@ -338,7 +338,7 @@ function viewHome() {
   ${costCard(c)}
   <div class="row-head"><h2 class="h-pic">${hIc('tax', TL_IC.tax)}Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
   ${!docGroups(c).length ? hint('Додай страховку, MOT чи Road tax — тут буде видно, скільки днів лишилось до кінця терміну.', 'docs') : `<div class="tiles">${docGroups(c).map(t => { const d = t.all[0], st = docStatus(d), dl = d ? daysTo(d.to) : null;
-    return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small>${d ? 'до ' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
+    return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small class="nw">${d ? 'до&nbsp;' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
   ${totalsBlock(c)}
   ${yearBlock(c)}
@@ -474,9 +474,11 @@ function yearBlock(c) {
   const all = yearKm(c);
   if (!all.length) return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.', 'miles');
   const max = Math.max(...all.map(y => y.v), 1), ys = ykAll ? all : all.slice(0, 5);
+  const pk = {}; ys.forEach(y => { const st = yearStats(c, y.y); if (st && st.perKm != null && st.spent > 0) pk[y.y] = st.perKm; });
+  const anyPk = ys.some(y => pk[y.y] != null);
   return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div><section class="card yk">${ys.map(y => `<div class="yk-row">
     <span class="yk-y">${y.y}</span>
-    <span class="yk-bar"><i style="width:${Math.max(2, Math.round(y.v / max * 100))}%"${y.cur ? ' class="cur"' : ''}></i></span>
+    <span class="yk-mid">${anyPk ? `<small class="yk-c">${pk[y.y] != null ? cents(pk[y.y]) + '/км' : '&nbsp;'}</small>` : ''}<span class="yk-bar"><i style="width:${Math.max(2, Math.round(y.v / max * 100))}%"${y.cur ? ' class="cur"' : ''}></i></span></span>
     <span class="yk-v">${y.approx ? '≈ ' : ''}${esc(km(y.v))}${y.from ? `<small>з ${fmtD(iso(new Date(y.from))).slice(0, 5)}</small>` : ''}</span></div>`).join('')}
     ${all.length > 5 ? `<button class="link more" data-act="yk-all">${ykAll ? 'Згорнути' : `Показати всі (${all.length})`}</button>` : ''}</section>`;
 }
@@ -746,9 +748,8 @@ function statInfo(c) {
       <li><b>Витрата пального:</b> літри всіх заправок між першою й останньою «до повного бака» за рік діляться на відстань між ними і множаться на 100. Перша заправка не враховується — це пальне вже було в баку.</li>
       <li><b>Кілометри за рік</b> — різниця пробігу на кінець року (або сьогодні) і на 1 січня. Якщо точної відмітки немає, пробіг оцінюється між найближчими записами: ТО, MOT, заправки.</li>
       <li>На початку року, поки даних мало, на головній показується минулий рік.</li>
+      <li>Вартість кілометру за кожен рік — над шкалою в блоці «Пробіг по роках».</li>
     </ul>
-    ${years.length ? `<h4 class="ci-h">По роках</h4><div class="ci-rows">${years.map(y => `<div class="ci-row"><span><b>${y.Y}${y.partial ? ' · з ' + fmtD(y.from) : ''}</b><small>${km(y.dist)} · ${eur(y.spent)}</small></span>
-      <span class="ci-yv"><b>${y.perKm != null ? cents(y.perKm) + '/км' : '—'}</b><small>${y.fuel.per100 != null ? n1(y.fuel.per100) + ' л/100 км' : 'витрата —'}</small></span></div>`).join('')}</div>` : ''}
     <div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Зрозуміло</button></div>`);
 }
 /* динаміка ціни літра по заправках */
@@ -1313,7 +1314,8 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.3.4 · альфа';
+const APP_VER = '0.3.5 · альфа';
+{ const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
   const inst = standalone ? '' : '<dt>Safari</dt><dd>«Поділитися» → «На початковий екран»</dd><dt>Chrome</dt><dd>Меню ⋮ → «Додати на головний екран» або «Встановити застосунок»</dd>' + (deferredInstall ? '<dt>Швидко</dt><dd><button class="link" data-act="install">Встановити на пристрій</button></dd>' : '');
@@ -1360,7 +1362,8 @@ function render() {
 }
 /* Розкладає блоки у дві колонки так, щоб їхня висота була якомога ближчою.
    Блоків небагато (до ~12), тож перебираємо всі розкладки; при рівності — та, що ближча до порядку читання. */
-let balT;
+let balT, colMemo = null;
+const blkKey = b => (b.querySelector('h2')?.textContent || '').trim();
 function balanceCols(L, R, blks) {
   blks.forEach(b => L.append(b)); const hs = blks.map(b => b.offsetHeight + 32), n = blks.length; L.replaceChildren();
   let best = null;
@@ -1375,6 +1378,8 @@ function balanceCols(L, R, blks) {
   }
   if (best) blks.forEach((b, i) => (best.m >> i & 1 ? R : L).append(b));
   else { let hl = 0, hr = 0; blks.forEach((b, i) => { if (hl <= hr) { L.append(b); hl += hs[i]; } else { R.append(b); hr += hs[i]; } }); }
+  const side = {}; blks.forEach(b => { side[blkKey(b)] = b.parentElement === R ? 1 : 0; });
+  colMemo = { view, w: innerWidth, side, at: colMemo && colMemo.view === view && colMemo.w === innerWidth ? colMemo.at : Date.now() };
 }
 /* Групує вміст сторінки в блоки «заголовок + картка» — на десктопі вони стають у дві колонки */
 function groupBlocks(root) {
@@ -1393,15 +1398,18 @@ function groupBlocks(root) {
   const cols = document.createElement('div'); cols.className = 'cols';
   const L = document.createElement('div'), R = document.createElement('div'); L.className = R.className = 'col';
   cols.append(L, R); root.replaceChildren(...out.filter(b => b.classList.contains('wide')), cols);
+  /* якщо ця сторінка вже була розкладена (напр., натиснули «Показати всі»), блоки лишаються у своїх колонках — нічого не стрибає */
+  const keys = narrow.map(blkKey), memo = colMemo && colMemo.view === view && colMemo.w === innerWidth && keys.every(k => k in colMemo.side) ? colMemo : null;
+  if (memo) { narrow.forEach((b, i) => (memo.side[keys[i]] ? R : L).append(b)); return; }
   balanceCols(L, R, narrow);
-  /* картинки довантажуються пізніше й змінюють висоту блоків — перебалансовуємо */
-  root.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { clearTimeout(balT); balT = setTimeout(() => L.isConnected && balanceCols(L, R, narrow), 80); }, { once: true }); });
+  /* картинки довантажуються пізніше й змінюють висоту блоків — перебалансовуємо (лише поки сторінку щойно відкрито) */
+  root.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { clearTimeout(balT); balT = setTimeout(() => L.isConnected && colMemo && Date.now() - colMemo.at < 4000 && balanceCols(L, R, narrow), 80); }, { once: true }); });
 }
 let rsT; let wasWide = matchMedia('(min-width:1000px)').matches;
 addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { const w = matchMedia('(min-width:1000px)').matches; if (w || w !== wasWide) { wasWide = w; if (!$('#modal').hidden && document.activeElement?.closest('#modal')) return; const y = scrollY; render(); scrollTo(0, y); } }, 200); });
 function markTabs() { document.querySelectorAll('.tabs button').forEach(b => { if (b.dataset.v === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
 function renderHistoryResults() { const tmp = document.createElement('div'); tmp.innerHTML = viewHistory(); $('#hres').replaceWith(tmp.querySelector('#hres')); }
-function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function go(v) { view = v; colMemo = null; render(); window.scrollTo(0, 0); }
 
 /* ---------- sheets ---------- */
 /* «Скасувати» всюди показуємо як кнопку-хрестик з обводкою */
