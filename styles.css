@@ -1255,3 +1255,5 @@ section.card.ig{padding:14px}
 .shots-lock .shot-ph .shot-ic{color:var(--none)!important;stroke:var(--none)!important;opacity:.8}
 .shots-lock .shot-ph b{color:var(--muted)}
 .shots-lock .shot-ph small{color:var(--none)}
+/* ПК, ширше 1280px: лінія і справа від контенту — застосунок у рамці з обох боків */
+@media(min-width:1281px){body::after{content:"";position:fixed;top:0;bottom:0;right:calc(var(--gut) - 1px);width:1px;background:var(--line);pointer-events:none;z-index:7}}

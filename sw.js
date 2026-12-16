@@ -1,5 +1,5 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612162034';
+const CACHE = 'carlog-v202612162041';
 const SLOW_MS = 3000;
 let slowUntil = 0;   // після повільної відповіді ~20 с одразу віддаємо копію (решта файлів сторінки не чекає ще по 3 с)
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'cloud.js', 'supabase.js', 'manifest.webmanifest',
