@@ -70,6 +70,9 @@ async function startDb() {
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+/* коли запис створено — з id (перші 8 символів = час); для однакових дат новіше йде вище */
+const idT = x => { const m = /^[0-9a-z]{8}/.exec((x && x.id) || ''), t = m ? parseInt(m[0], 36) : 0; return t > 1.5e12 && t < 4e12 ? t : 0; };
+const byDate = (a, b) => (b.date || '').localeCompare(a.date || '') || idT(b) - idT(a);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -95,7 +98,7 @@ let view = 'home', query = '', yearF = 'all';
 try { if (sessionStorage.getItem('mojeavto.afterLang')) { sessionStorage.removeItem('mojeavto.afterLang'); view = 'car'; } } catch (e) {}
 const car = () => D.cars.find(c => c.id === D.active) || D.cars[0];
 const setActive = id => { galOrder = null; D.active = id; lsSet('mojeavto.active', id); };
-const svcs = c => D.services.filter(s => s.carId === c.id).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.km || 0) - (a.km || 0));
+const svcs = c => D.services.filter(s => s.carId === c.id).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.km || 0) - (a.km || 0) || idT(b) - idT(a));
 const curKm = c => { let m = null; for (const o of odoList(c)) if (o.km != null && (m == null || +o.km > m)) m = +o.km; return m; };
 const lastOdo = c => [...(c.odo || [])].sort((a, b) => b.date.localeCompare(a.date))[0];
 const carName = c => `${c.make || ''} ${c.model || ''}`.trim() || 'Авто';
@@ -181,26 +184,51 @@ function shrink(file, max = 1600) { return new Promise((res) => { const img = ne
   img.onerror = () => { URL.revokeObjectURL(u); res(file); }; img.src = u; }); }
 
 /* ---------- attachments ---------- */
+const PDF_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5"/><text x="12" y="17.6" text-anchor="middle" font-size="6.6" font-weight="800" letter-spacing="-.2" font-family="system-ui,sans-serif" fill="currentColor" stroke="none">PDF</text></svg>';
+const IMG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 3.5"/></svg>';
 const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
-function fileLinks(files) {
-  if (!files || !files.length) return '';
-  return `<div class="files">${files.map(f => `<button type="button" class="file" data-file="${esc(f.id)}" data-ftype="${esc(f.type || '')}" data-fname="${esc(f.name || 'Файл')}">${FILE_ICON}<span>${esc(f.name || 'Файл')}</span></button>`).join('')}</div>`;
+/* назви файлів: «image», «IMG_1234», «Знімок екрана…» тощо — показуємо як «Чек», «Чек 1», «Чек 2»…; свої назви лишаються */
+const GENERIC_FN = /^(image|img|photo|pic|picture|scan|file|файл|фото|document|doc|screenshot|screen ?shot|знімок|снимок|pxl|dsc|dcim|whatsapp|telegram)(?![a-zа-яіїєґ])|^[\d\s_.\-()]*$/i;
+const FBASE = { 'Документ': 'Документи', 'Квитанція': 'Квитанції', 'Чек': 'Чеки', 'Фото штрафу': 'Фото штрафу', 'Скан': 'Скани', 'Накладна': 'Накладні', 'Фото': 'Фото', 'Файл': 'Файли' };
+const baseOf = label => /^документ/i.test(label || '') ? 'Документ' : /квитанц/i.test(label || '') ? 'Квитанція' : /чек/i.test(label || '') ? 'Чек' : /штраф/i.test(label || '') ? 'Фото штрафу' : /скан/i.test(label || '') ? 'Скан' : /накладн/i.test(label || '') ? 'Накладна' : /фото/i.test(label || '') ? 'Фото' : 'Файл';
+function fileNames(files, base = 'Файл') {
+  // імена файлів з телефона нічого не кажуть — завжди «Чек», «Чек 1», «Чек 2»…
+  const gen = files.map(() => true), n = files.length; let k = 0;
+  const b = window.tr ? window.tr(base) : base; return files.map((f, i) => gen[i] ? b + (n > 1 ? ' ' + (++k) : '') : f.name);
 }
-function filesField(files, label) {
+/* рядок «Чек / Чеки» у списку даних запису — однаково всюди */
+const filesRow = (files, base, empty) => (files || []).length ? `<dt>${esc(files.length > 1 ? (FBASE[base] || base) : base)}</dt><dd class="dd-files">${fileLinks(files, base, false)}</dd>` : empty ? `<dt>${esc(base)}</dt><dd><span class="muted">—</span></dd>` : '';
+function fileLinks(files, base = 'Файл', head = true) {
+  if (!files || !files.length) return '';
+  const names = fileNames(files, base), h = files.length > 1 ? (FBASE[base] || base) : base;
+  return `<div class="files-sec">${head ? `<div class="files-h">${esc(h)}</div>` : ''}<div class="files ftiles">${files.map((f, i) => `<button type="button" class="file ftile" data-file="${esc(f.id)}" data-ftype="${esc(f.type || '')}" data-fname="${esc(names[i])}">${/pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name || '') ? `<span class="ft-ic">${PDF_ICON}</span><span class="ft-t"><b>${esc(names[i])}</b><small>PDF</small></span>` : `<span class="ft-ic">${IMG_ICON}</span><span class="ft-t"><b>${esc(names[i])}</b><small>${esc(window.tr ? window.tr('Фото') : 'Фото')}</small></span>`}</button>`).join('')}</div></div>`;
+}
+function filesField(files, label, btn) {   // btn — свій текст кнопки замість заголовка поля
   if (!assetsApi && !(files || []).length) return '';
-  return `<fieldset><legend>${label}</legend><div class="att-list"></div>${assetsApi ? '<button type="button" class="att-add" data-x="att-add">+ Прикріпити фото або PDF</button>' : ''}</fieldset>`;
+  return `<fieldset data-base="${esc(baseOf(label))}">${btn ? '' : `<legend>${label}</legend>`}<div class="att-list"></div>${assetsApi ? `<button type="button" class="att-add" data-x="att-add">${btn || '+ Прикріпити фото або PDF'}</button>` : ''}</fieldset>`;
 }
 function mountFiles(el, files) {
   const list = el.querySelector('.att-list'); if (!list) return;
-  const draw = () => { list.innerHTML = files.map((f, i) => `<div class="att"><button type="button" class="file" data-file="${esc(f.id)}" data-ftype="${esc(f.type || '')}" data-fname="${esc(f.name || 'Файл')}" data-att="${i}">${FILE_ICON}<span>${esc(f.name || 'Файл')}</span></button></div>`).join(''); };
+  const base = list.closest('fieldset')?.dataset.base || 'Файл';
+  const draw = () => { const nm = fileNames(files, base); list.innerHTML = files.map((f, i) => `<div class="att"><button type="button" class="file" data-file="${esc(f.id)}" data-ftype="${esc(f.type || '')}" data-fname="${esc(nm[i])}" data-att="${i}">${FILE_ICON}<span>${esc(nm[i])}</span></button></div>`).join(''); };
   draw();
   list._att = { files, draw };
   const add = el.querySelector('[data-x=att-add]'); if (!add) return;
   add.onclick = () => { const inp = fileInput(); inp.accept = 'image/*,application/pdf'; inp.multiple = true;
-    inp.onchange = async () => { for (const f of inp.files) { try { add.textContent = 'Завантажую…';
-        const blob = f.type.startsWith('image/') ? await shrink(f, 2200) : f; const r = await assetsApi.upload(blob);
-        files.push({ id: r.id, name: f.name.replace(/\.[^.]+$/, '') || 'Файл', type: r.contentType || f.type }); draw(); }
-      catch (e) { toast('Не вдалося завантажити ' + f.name); } } add.textContent = '+ Прикріпити фото або PDF'; };
+    inp.onchange = async () => {
+      const picked = [...inp.files], lbl = add.textContent; let bad = 0;   // копія списку: на iOS FileList інколи «зникає» під час завантаження
+      add.disabled = true;
+      for (let i = 0; i < picked.length; i++) { const f = picked[i];
+        add.textContent = picked.length > 1 ? `Завантажую ${i + 1} з ${picked.length}…` : 'Завантажую…';
+        let ok = false;
+        for (let t = 0; t < 2 && !ok; t++) { try {   // один повтор, якщо мережа смикнулась
+          const blob = /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name) ? await shrink(f, 2200) : f; const r = await assetsApi.upload(blob);
+          files.push({ id: r.id, name: f.name.replace(/\.[^.]+$/, '') || 'Файл', type: r.contentType || blob.type || f.type }); draw(); ok = true;
+        } catch (e) { if (t) bad++; else await new Promise(r => setTimeout(r, 700)); } }
+      }
+      add.disabled = false; add.textContent = lbl;
+      if (bad) toast(bad === 1 ? 'Один файл не завантажився — спробуй ще раз' : `${bad} файли не завантажились — спробуй ще раз`);
+    };
     inp.click(); };
 }
 
@@ -212,7 +240,7 @@ function loadPdfJs() { return pdfReady ||= loadScript(PDFJS + 'pdf.min.js').then
 const TRASH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 async function openViewer(id, type, name, onDelete) {
   const v = $('#viewer'); const url = '_blob/' + encodeURIComponent(id);
-  v.innerHTML = `<div class="vbar"><b></b><span class="sp"></span>${onDelete ? `<button type="button" class="vtrash" aria-label="Видалити файл">${TRASH_SVG}</button>` : ''}<button type="button" class="vclose" aria-label="Закрити">×</button></div><div class="vbody"><div class="spin"></div></div>`;
+  v.innerHTML = `<div class="vbar"><b></b><span class="sp"></span>${onDelete ? `<button type="button" class="vtrash" aria-label="Видалити файл">${TRASH_SVG}</button>` : ''}<button type="button" class="vclose" aria-label="Закрити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="vbody"><div class="spin"></div></div>`;
   v.querySelector('.vbar b').textContent = name || 'Файл';
   v.hidden = false; document.body.classList.add('lock');
   v.querySelector('.vclose').onclick = closeViewer;
@@ -289,7 +317,7 @@ function openGallery(id) {
   const list = [...(car().gallery || [])]; if (!list.length) return;
   gal = { list, i: Math.max(0, list.findIndex(g => g.id === id)) };
   const v = $('#viewer');
-  v.innerHTML = `<div class="vbar"><b></b><span class="vcount"></span><button type="button" class="vclose" aria-label="Закрити">×</button></div>
+  v.innerHTML = `<div class="vbar"><b></b><span class="vcount"></span><button type="button" class="vclose" aria-label="Закрити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="vbody vgal"><img class="vimg" alt=""><button type="button" class="vdel" aria-label="Видалити це фото"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button type="button" class="varrow prev" aria-label="Попереднє фото">‹</button><button type="button" class="varrow next" aria-label="Наступне фото">›</button></div>
 `;
   v.hidden = false; document.body.classList.add('lock');
@@ -341,6 +369,7 @@ function viewHome() {
     return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small class="nw">${d ? 'до&nbsp;' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
   ${totalsBlock(c)}
+  ${monthBlock(c)}
   ${yearBlock(c)}
 `;
 }
@@ -415,6 +444,7 @@ const TL_IC = {
   wash: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M12.264 2.081c.422.098.758.461 1.071.737a28.6 28.6 0 0 1 2.929 2.974c1.79 2.112 3.442 4.664 3.702 7.487C20.395 17.941 16.676 22 12 22c-4.386 0-8.015-3.604-8-8c.009-2.651 1.347-5.114 2.908-7.176c1.03-1.362 2.211-2.612 3.477-3.757c.512-.462 1.106-1.164 1.879-.986"/></g>',
   align: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M14 7h-1v10h1c.037-.544.13-1.037.41-1.514c.987-1.687 3.328-1.991 4.711-.607c.574.573.852 1.32.879 2.121v2l-.027.407a3 3 0 0 1-.852 1.714c-1.383 1.384-3.724 1.08-4.711-.607c-.28-.477-.373-.97-.41-1.514h-4c-.037.544-.13 1.037-.41 1.514c-.987 1.687-3.328 1.991-4.711.607a3 3 0 0 1-.852-1.714L4 19v-2c.027-.801.305-1.548.879-2.121c1.383-1.384 3.724-1.08 4.711.607c.28.477.373.97.41 1.514h1V7h-1c-.037.544-.13 1.037-.41 1.514c-.987 1.687-3.328 1.991-4.711.607a3 3 0 0 1-.852-1.714L4 7V5c.027-.801.305-1.548.879-2.121c1.383-1.384 3.724-1.08 4.711.607c.28.477.373.97.41 1.514h4c.037-.544.13-1.037.41-1.514c.987-1.687 3.328-1.991 4.711-.607c.574.573.852 1.32.879 2.121v2l-.027.407a3 3 0 0 1-.852 1.714c-1.383 1.384-3.724 1.08-4.711-.607c-.28-.477-.373-.97-.41-1.514"/></g>',
   tire: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M12.746 2.027a10 10 0 0 1 4.699 1.584c5.563 3.618 6.124 11.579 1.116 15.936a10 10 0 0 1-2.998 1.8a10.1 10.1 0 0 1-4.309.626a10 10 0 0 1-4.699-1.584C.992 16.771.431 8.81 5.439 4.453a10 10 0 0 1 2.998-1.8a10.1 10.1 0 0 1 4.309-.626m-1.201 12.441c-.429.113-.756.376-1.016.728l-.747 1.121c-.196.316-.31.682-.277 1.056c.042.473.322.832.702 1.097c.854.595 2.041.689 3.003.312c1.105-.433 1.681-1.379 1.007-2.465l-.747-1.121c-.448-.609-1.175-.925-1.925-.728m5.441-3.284l-.195.042l-1.297.364c-.474.155-.865.445-1.095.896c-.321.631-.219 1.338.187 1.9l.835 1.057c.29.345.7.602 1.16.624c.489.024.919-.242 1.26-.568c.492-.47.802-1.108.93-1.772c.239-1.238-.268-2.769-1.785-2.543m-10.412-.011c-1.629.171-1.594 2.286-1.068 3.409c.242.518.633.998 1.135 1.284c.315.18.662.249 1.019.167c.366-.085.679-.307.918-.591l.836-1.056l.17-.257c.558-1.025-.013-2.19-1.079-2.539l-1.297-.365a1.8 1.8 0 0 0-.634-.052m2.85-5.448c-.708.071-1.37.414-1.887.897c-1.011.946-1.416 2.557.131 3.188l1.264.467c.219.071.359.108.59.112c.379.006.755-.117 1.061-.339c.491-.357.725-.904.727-1.5l-.054-1.347c-.076-1.04-.815-1.581-1.832-1.478m4.639-.003c-.781.089-1.264.726-1.319 1.481l-.054 1.346l.013.307c.15 1.157 1.297 1.766 2.365 1.421c.129-.041 1.241-.391 1.63-.659c1.467-1.013.238-2.834-.909-3.494c-.511-.294-1.133-.471-1.726-.402"/></g>',
+  parts: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M18 5c.093 0 .998-.027 1.324.026c.984.16 1.637 1.005 1.676 1.974v12c-.046 1.146-.854 1.954-2 2H4c-.535-.022-1.03-.202-1.414-.586S2.022 19.535 2 19V7c.039-.969.692-1.814 1.676-1.974C4.002 4.973 4.907 5 5 5V4l.026-.229c.186-.797 1.244-1.033 1.754-.396c.149.184.207.392.22.625v1h9V4l.026-.229c.186-.797 1.244-1.033 1.754-.396c.149.184.207.392.22.625Zm-4 7h-1l-.229.026c-.797.186-1.033 1.244-.396 1.754c.184.149.392.207.625.22h1v1l.026.229c.186.797 1.244 1.033 1.754.396A1.04 1.04 0 0 0 16 15v-1h1l.229-.026c.797-.186 1.033-1.244.396-1.754A1.04 1.04 0 0 0 17 12h-1v-1l-.026-.229c-.186-.797-1.244-1.033-1.754-.396A1.04 1.04 0 0 0 14 11Zm-8 0c-1.039.06-1.407 1.425-.44 1.898A1 1 0 0 0 6 14h3c.46-.026.865-.305.974-.771c.15-.645-.344-1.193-.974-1.229Z"/></g>',
   other: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M16 6h2.035c.626.025 1.202.279 1.589.785c.258.337.378.724.41 1.144l.428 12c-.001.596-.212 1.154-.662 1.559c-.375.337-.838.493-1.336.512H5.536l-.302-.023c-1.019-.154-1.695-1.046-1.696-2.048l.428-12c.039-.522.229-1 .61-1.368c.382-.368.866-.54 1.389-.561H8c.024-.411.012-.517.106-.917c.202-.865.7-1.649 1.392-2.204c1.989-1.596 4.975-.925 6.096 1.362c.276.564.37 1.138.406 1.759m-6 0h4c-.027-.33-.069-.62-.223-.919c-.806-1.558-3.122-1.379-3.675.287c-.09.272-.079.347-.102.632"/></g>'
 };
 let tlAll = false;
@@ -437,18 +467,18 @@ function timeline(c) {
     ...D.docs.filter(d => d.carId === c.id && d.cost != null).map(d => ({ t: TL_IC[d.type] ? d.type : 'tax', date: d.from || d.to, title: docTitle(d), place: d.issuer, sub: '', cost: d.cost, act: 'go-docs', id: d.id })),
     ...(c.aligns || []).map(a => ({ t: 'align', date: a.date, title: 'Розвал-сходження', place: a.note, sub: K(a.km), k: a.km, cost: a.price, act: 'align-open', id: a.id })),
     ...(c.tires || []).filter(t => t.cost != null && t.cost !== '' && t.date).map(t => ({ t: 'tire', date: t.date, title: 'Нові шини', place: [t.brand, t.model].filter(Boolean).join(' '), sub: !t.stored ? K(t.km) : '', k: t.stored ? null : t.km, cost: t.cost, act: 'tire-open', id: t.id })),
-    ...D.expenses.filter(x => x.carId === c.id).map(x => ({ t: ['wash', 'tire', 'fine'].includes(x.type) ? x.type : x.type === 'parking' ? 'park' : x.type === 'toll' ? 'toll' : 'other', date: x.date, title: x.type === 'wash' ? 'Мийка' : x.type === 'tire' ? 'Шиномонтаж' : x.type === 'fine' ? 'Штраф' : x.type === 'parking' ? 'Паркінг' : x.type === 'toll' ? 'Плата за дорогу' : 'Різне', place: x.type === 'fine' ? x.title : ['other', 'parking', 'toll'].includes(x.type) ? [x.title, x.place].filter(Boolean).join(' · ') : x.place || (x.type === 'tire' && x.title !== 'Шиномонтаж' ? x.title : ''), sub: K(x.km), k: x.km, cost: x.cost, act: 'exp-edit', id: x.id }))
+    ...D.expenses.filter(x => x.carId === c.id).map(x => ({ t: ['wash', 'tire', 'fine', 'parts'].includes(x.type) ? x.type : x.type === 'parking' ? 'park' : x.type === 'toll' ? 'toll' : 'other', date: x.date, title: x.type === 'wash' ? 'Мийка' : x.type === 'tire' ? 'Шиномонтаж' : x.type === 'fine' ? 'Штраф' : x.type === 'parking' ? 'Паркінг' : x.type === 'toll' ? 'Плата за дорогу' : x.type === 'parts' ? 'Запчастини' : 'Різне', place: x.type === 'parts' ? '' : x.type === 'fine' ? x.title : ['other', 'parking', 'toll'].includes(x.type) ? [x.title, x.place].filter(Boolean).join(' · ') : x.place || (x.type === 'tire' && x.title !== 'Шиномонтаж' ? x.title : ''), sub: K(x.km), k: x.km, cost: x.cost, act: 'exp-edit', id: x.id }))
   ];
   /* MOT з історії пробігу, для яких немає документа з тією ж датою */
   const docDays = new Set(D.docs.filter(d => d.carId === c.id).map(d => d.from));
   (c.odo || []).filter(o => /^MOT/i.test(o.src || '') && !docDays.has(o.date)).forEach(o => ev.push({ t: 'mot', date: o.date, title: 'MOT', sub: km(o.km), cost: null, act: 'go-docs', id: 'mot' }));
-  ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1)));
+  ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1) || idT(b) - idT(a)));
   if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.', 'timeline')}`;
   const list = tlAll ? ev : ev.slice(0, 5);
   return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
     <button class="tl-row" data-act="${e.act}" data-id="${esc(e.id)}">
       <span class="tl-ic tl-${e.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[e.t] || TL_IC.tax}</svg></span>
-      <span class="tl-main"><span class="tl-l1"><b>${esc(e.title)}</b><span class="tl-cost">${e.cost != null ? eur(e.cost) : ''}</span></span>${e.place ? `<small class="tl-place">${esc(e.place)}</small>` : ''}<small>${fmtD(e.date)}${e.sub ? ' · ' + esc(e.sub) : ''}</small></span>
+      <span class="tl-main"><span class="tl-l1"><b>${esc(e.title)}</b><span class="tl-cost">${e.cost != null ? eur(e.cost) : ''}</span></span>${e.place ? `<small class="tl-place${e.t === 'fine' ? ' clamp3' : ''}">${esc(e.place)}</small>` : ''}<small>${fmtD(e.date)}${e.sub ? ' · ' + esc(e.sub) : ''}</small></span>
     </button>`).join('')}
     ${ev.length > 5 ? `<button class="link more" data-act="tl-all">${tlAll ? 'Згорнути' : `Показати всі (${ev.length})`}</button>` : ''}</section>`;
 }
@@ -468,6 +498,38 @@ function yearKm(c) {
     out.push({ y, v: Math.max(0, Math.round(b.km - a.km)), cur, approx: a.approx || b.approx, from: a.from });
   }
   return out.filter(y => y.v > 0).reverse();
+}
+/* Пробіг по місяцях поточного року: різниця одометра на початок і кінець місяця (між записами — інтерполяція, «≈» якщо далеко від записів) */
+const MON_S = ['Січ', 'Лют', 'Бер', 'Кві', 'Тра', 'Чер', 'Лип', 'Сер', 'Вер', 'Жов', 'Лис', 'Гру'];
+function monthKm(c) {
+  let pts = odoList(c).filter(p => p.date && p.km != null).map(p => ({ t: Date.parse(p.date), km: +p.km })).sort((a, b) => a.t - b.t || a.km - b.km);
+  const clean = []; for (const p of pts) if (!clean.length || p.km >= clean[clean.length - 1].km) clean.push(p);
+  pts = clean; if (!pts.length) return null;
+  const first = pts[0], last = pts[pts.length - 1], FAR = 20 * 864e5;
+  const near = t => pts.some(p => Math.abs(p.t - t) <= FAR);
+  const at = t => { if (t < first.t || t > last.t) return null; for (let i = 1; i < pts.length; i++) if (t <= pts[i].t) { const a = pts[i - 1], b = pts[i];
+    return { km: a.km + (b.km - a.km) * (b.t === a.t ? 0 : (t - a.t) / (b.t - a.t)), approx: !near(t) }; } return { km: first.km, approx: false }; };
+  const now = today(), y = now.getFullYear(), mNow = now.getMonth(), out = [];
+  for (let m = 0; m < 12; m++) {
+    if (m > mNow) { out.push({ m, v: null, future: true }); continue; }
+    const s = Date.UTC(y, m, 1), e = Date.UTC(y, m + 1, 1);
+    let a = at(s); if (!a && first.t >= s && first.t < e) a = { km: first.km, approx: false };
+    const b = e <= last.t ? at(e) : last.t >= s ? { km: last.km, approx: m !== mNow } : null;   // місяць, де останній запис посередині, — неповний
+    out.push({ m, v: a && b ? Math.max(0, Math.round(b.km - a.km)) : null, approx: !!(a && b && (a.approx || b.approx)), cur: m === mNow });
+  }
+  return out.some(x => x.v) ? { y, ms: out } : null;
+}
+function monthBlock(c) {
+  const r = monthKm(c); if (!r) return '';
+  const vals = r.ms.filter(x => x.v != null), max = Math.max(...vals.map(x => x.v), 1), tot = vals.reduce((a, x) => a + x.v, 0);
+  const done = vals.filter(x => !x.cur && x.v > 0), avg = done.length ? Math.round(done.reduce((a, x) => a + x.v, 0) / done.length) : null;
+  const fmt = v => v.toLocaleString(LOC());
+  return `<div class="row-head"><h2 class="h-pic">${hIc('park', HI.ROUTE)}Пробіг по місяцях<span class="mk-yr">${r.y}</span></h2></div>
+  <section class="card mk"><div class="mk-bars">${r.ms.map(x => `<div class="mk-col${x.cur ? ' cur' : ''}${x.future ? ' fut' : ''}">
+      <small class="mk-v">${x.v ? (x.approx ? '≈' : '') + fmt(x.v) : '&nbsp;'}</small>
+      <span class="mk-bar"><i${x.approx ? ' class="ap"' : ''} style="height:${x.v ? Math.max(3, Math.round(x.v / max * 100)) : 0}%"></i></span>
+      <span class="mk-m">${MON_S[x.m]}</span></div>`).join('')}</div>
+    <div class="mk-foot"><div><small>Разом за рік</small><b>${esc(km(tot))}</b></div>${avg != null ? `<div><small>В середньому на місяць</small><b>${esc(km(avg))}</b></div>` : ''}</div></section>`;
 }
 let ykAll = false;
 function yearBlock(c) {
@@ -504,7 +566,8 @@ function totalsBlock(c) {
     { t: 'park', name: 'Паркінг', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'parking').map(x => x.cost)) },
     { t: 'toll', name: 'Дороги', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'toll').map(x => x.cost)) },
     { t: 'fine', name: 'Штрафи', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'fine').map(x => x.cost)) },
-    { t: 'other', name: 'Інше', v: sum(D.expenses.filter(x => x.carId === c.id && !['wash', 'tire', 'fine', 'parking', 'toll'].includes(x.type)).map(x => x.cost)) }
+    { t: 'parts', name: 'Запчастини', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'parts').map(x => x.cost)) },
+    { t: 'other', name: 'Інше', v: sum(D.expenses.filter(x => x.carId === c.id && !['wash', 'tire', 'fine', 'parking', 'toll', 'parts'].includes(x.type)).map(x => x.cost)) }
   ].filter(r => r.v > 0).sort((a, b) => b.v - a.v);
   const total = sum(rows.map(r => r.v)); if (!total) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.', 'costs');
   const pct = v => total ? Math.round(v / total * 100) : 0;
@@ -518,33 +581,75 @@ function totalsBlock(c) {
   </section>`;
 }
 function pickCategory() {
-  const cats = [['fuel', 'fuel', 'АЗС'], ['svc', 'svc', 'ТО'], ['wash', 'wash', 'Мийка'], ['tire', 'tire', 'Шиномонтаж'], ['parking', 'park', 'Паркінг'], ['toll', 'toll', 'Дороги'], ['fine', 'fine', 'Штраф'], ['other', 'other', 'Різне'], ['doc', 'tax', 'Документ']];
+  const cats = [['fuel', 'fuel', 'АЗС'], ['svc', 'svc', 'ТО'], ['parts', 'parts', 'Запчастини'], ['wash', 'wash', 'Мийка'], ['tire', 'tire', 'Шиномонтаж'], ['parking', 'park', 'Паркінг'], ['toll', 'toll', 'Дороги'], ['fine', 'fine', 'Штраф'], ['other', 'other', 'Різне'], ['doc', 'tax', 'Документ']];
   sheet(`<h3>Яка витрата?</h3><div class="catgrid">${cats.map(([k, ic, n]) => `<button type="button" class="cat" data-k="${k}"><span class="tl-ic tl-${ic}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span><span>${n}</span></button>`).join('')}</div>
     <div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Скасувати</button></div>`, el => {
     el.querySelectorAll('.cat').forEach(b => b.onclick = () => { const k = b.dataset.k; close();
       if (k === 'fuel') { go('fuel'); actHandler_fuelNew(); }
       else if (k === 'svc') { go('history'); svcSheet(); }
-      else if (k === 'wash' || k === 'other' || k === 'tire' || k === 'fine' || k === 'parking' || k === 'toll') expSheet(null, k, true);
+      else if (['wash', 'other', 'tire', 'fine', 'parking', 'toll', 'parts'].includes(k)) expSheet(null, k, true);
       else { go('car'); docSheet(); } });
   });
 }
 function expSheet(x, type0, lock) {
-  if (x && x.type === 'wash') lock = true;
+  if (x && (x.type === 'wash' || x.type === 'parts')) lock = true;
   const c = car(), isNew = !x; x = x || { type: type0 || 'wash', title: '', date: iso(today()), cost: '', place: '', km: '' };
   const wash = lock && x.type === 'wash';
+  const parts = x.type === 'parts';
+  const canAuto = parts && isNew && !!(sampleApi && aiOn() && assetsApi);
+  const P_HINT = 'Додай фото чека, PDF або скрін замовлення — позиції заповняться самі. Друге поле — для другої сторінки чи ще одного чека. Потім перевір і збережи.';
+  const partsHtml = !parts ? '' : `${canAuto ? `<div class="shots">${[['a', '1. Чек'], ['b', '2. Ще сторінка']].map(([k, l]) => `<label class="shot" data-k="${k}"><input type="file" accept="image/*,application/pdf" hidden><span class="shot-ph"><svg class="shot-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><b>${l}</b><small>Фото, PDF або скрін</small></span></label>`).join('')}</div><p class="ai-status muted small">${P_HINT}</p>` : isNew && aiLocked() ? lockedShots([['1. Чек', 'Фото, PDF або скрін'], ['2. Ще сторінка', 'Фото або PDF']], 'doc') : ''}
+    <div class="fs-fields"><fieldset><legend>Що купив</legend><div id="irows">${(x.items?.length ? x.items : x.title ? [{ name: x.title, price: x.cost }] : [{}]).map(itemRow).join('')}</div><button type="button" class="link" data-x="iadd">+ Позиція</button></fieldset>
+    <div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${input('cost', `Разом, ${cs()}`, x.items?.length && +x.cost === +sumItems(x.items) ? '' : x.cost, 'number', 'placeholder="Сума позицій"')}</div>
+    <p class="muted small">Запчастини, які купуєш сам. Роботу на СТО записуй у «ТО», щоб витрати не задвоїлися.</p>${filesField(x.files, 'Чек', '+ Прикріпити чек')}</div>`;
   const tireX = lock && x.type === 'tire', fine = x.type === 'fine', park = x.type === 'parking' || x.type === 'toll', toll = x.type === 'toll';
-  sheet(`<form><h3>${wash ? (isNew ? 'Нова мийка' : 'Мийка ' + fmtD(x.date)) : fine ? (isNew ? 'Новий штраф' : 'Штраф ' + fmtD(x.date)) : park ? (toll ? (isNew ? 'Плата за дорогу' : 'Плата за дорогу ' + fmtD(x.date)) : isNew ? 'Паркінг' : 'Паркінг ' + fmtD(x.date)) : tireX ? (isNew ? 'Шиномонтаж' : 'Шиномонтаж ' + fmtD(x.date)) : isNew ? 'Нова витрата' : 'Витрата ' + fmtD(x.date)}</h3>
+  sheet(`<form><h3>${wash ? (isNew ? 'Нова мийка' : 'Мийка ' + fmtD(x.date)) : fine ? (isNew ? 'Новий штраф' : 'Штраф ' + fmtD(x.date)) : park ? (toll ? (isNew ? 'Плата за дорогу' : 'Плата за дорогу ' + fmtD(x.date)) : isNew ? 'Паркінг' : 'Паркінг ' + fmtD(x.date)) : tireX ? (isNew ? 'Шиномонтаж' : 'Шиномонтаж ' + fmtD(x.date)) : parts ? (isNew ? 'Запчастини' : 'Запчастини ' + fmtD(x.date)) : isNew ? 'Нова витрата' : 'Витрата ' + fmtD(x.date)}</h3>
     ${lock || fine || park ? `<input type="radio" name="type" value="${esc(x.type)}" checked style="display:none">` : `<div class="seg" role="radiogroup" aria-label="Категорія">${[['wash', 'Автомийка'], ['tire', 'Шиномонтаж'], ['other', 'Різне']].map(([v, t]) => `<label class="seg-i"><input type="radio" name="type" value="${v}"${x.type === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`}
     ${park ? `<div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${input('cost', `Сума, ${cs()}`, x.cost, 'number', 'required')}</div>
     ${toll ? input('place', 'Дорога / ділянка', x.place, 'text', 'placeholder="Платна траса, міст, віньєтка…"') : input('place', 'Де', x.place, 'text', 'placeholder="Паркінг біля роботи, аеропорт…"')}${filesField(x.files, 'Чек')}` : fine ? `${input('title', 'За що', x.title, 'text', 'placeholder="Перевищення швидкості, паркування…"')}
     <div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${input('cost', `Сума, ${cs()}`, x.cost, 'number', 'required')}</div>
-    ${filesField(x.files, 'Фото штрафу')}` : wash ? `${input('date', 'Дата', x.date, 'date', 'required')}${input('place', 'Назва автомийки', x.place)}<div class="g2">${input('cost', `Ціна, ${cs()}`, x.cost, 'number', 'required')}${input('km', 'Пробіг, км', x.km, 'number', 'inputmode="numeric"')}</div>` : `${tireX ? input('title', 'Що робили', x.title, 'text', 'placeholder="Ремонт проколу, балансування…"') : input('title', 'Що купив / зробив', x.title, 'text', 'placeholder="Двірники, ароматизатор, тримач…"')}
-    <div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${input('cost', `Сума, ${cs()}`, x.cost, 'number', 'required')}</div>
-    <div class="g2">${input('place', 'Де', x.place)}${input('km', 'Пробіг, км', x.km, 'number')}</div>
-    ${filesField(x.files, 'Чек')}`}${acts(!isNew)}</form>`, el => {
+    ${filesField(x.files, 'Документ', '+ Прикріпити документ')}` : parts ? partsHtml : wash ? `${input('date', 'Дата', x.date, 'date', 'required')}${input('place', 'Назва автомийки', x.place)}<div class="g2">${input('cost', `Ціна, ${cs()}`, x.cost, 'number', 'required')}${input('km', 'Пробіг, км', x.km, 'number', 'inputmode="numeric"')}</div>` : `${tireX ? input('title', 'Що робили', x.title, 'text', 'placeholder="Ремонт проколу, балансування…"') : parts ? `<fieldset><legend>Що купив</legend><div id="irows">${(x.items?.length ? x.items : x.title ? [{ name: x.title, price: x.cost }] : [{}]).map(itemRow).join('')}</div><button type="button" class="link" data-x="iadd">+ Позиція</button></fieldset>` : input('title', 'Що купив / зробив', x.title, 'text', 'placeholder="Двірники, ароматизатор, тримач…"')}
+    <div class="g2">${input('date', 'Дата', x.date, 'date', 'required')}${parts ? input('cost', `Разом, ${cs()}`, x.items?.length && +x.cost === +sumItems(x.items) ? '' : x.cost, 'number', 'placeholder="Сума позицій"') : input('cost', `Сума, ${cs()}`, x.cost, 'number', 'required')}</div>
+    ${parts ? '' : `<div class="g2">${input('place', 'Де', x.place)}${input('km', 'Пробіг, км', x.km, 'number')}</div>`}
+    ${parts ? '<p class="muted small">Запчастини, які купуєш сам. Роботу на СТО записуй у «ТО», щоб витрати не задвоїлися.</p>' : ''}${parts ? filesField(x.files, 'Чек', '+ Прикріпити чек') : filesField(x.files, 'Чек')}`}${acts(!isNew)}</form>`, el => {
     const f = el.querySelector('form'); const files = [...(x.files || [])]; mountFiles(el, files);
     armDelete(el, () => del('expenses', x.id));
-    f.onsubmit = e => { e.preventDefault();
+    const rows = el.querySelector('#irows');
+    const shots = {};
+    el.querySelector('[data-ai-lock]')?.addEventListener('click', () => aiSheet(() => expSheet(null, 'parts', true)));
+    if (canAuto) photoMode(f, el, P_HINT, shots, async imgs => {
+      const lang = window.LANG === 'en' ? 'English' : 'Ukrainian';
+      const prompt = `Photos/pages/screenshots of a receipt, invoice or online order for car parts the user bought himself (auto-parts shop receipt, invoice, or a web order such as Autodoc). Usually from Cyprus (Greek or English), sometimes Ukraine. Today is ${iso(today())}. The user's currency is ${cur().code}.
+Read: purchase date, total amount paid, and every purchased item with its part code / article number if printed and its line total (quantity × unit price, incl. VAT).
+If delivery/shipping is charged, add it as its own item. Skip VAT lines, subtotals, payment and card lines; apply discounts to the item they belong to.
+Translate item names into short ${lang} names (e.g. "Spark plug" -> "${lang === 'English' ? 'Spark plug' : 'Свічка запалювання'}"), keep brands and codes as is; if quantity > 1 append " ×N" to the name.
+Reply with only JSON: {"date":"YYYY-MM-DD"|null,"total":number|null,"items":[{"name":string,"code":string|null,"price":number|null}],"note":string|null}
+Use dot decimals, null for anything unreadable. "note" = a short ${lang} remark only if something is unclear.`;
+      const r = await sampleApi.json(prompt, { images: imgs });
+      if (!r || typeof r !== 'object') return false;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) && r.date <= iso(today())) { f.date.value = r.date; f.date.dispatchEvent(new Event('change')); }
+      const its = Array.isArray(r.items) ? r.items.filter(i => i && (i.name || i.code)).slice(0, 40).map(i => ({ name: String(i.name || '').slice(0, 80), code: i.code ? String(i.code).slice(0, 40) : '', price: num(i.price) })) : [];
+      if (!its.length && num(r.total) == null) return false;
+      if (its.length) rows.innerHTML = its.map(itemRow).join('');
+      const t = num(r.total); f.cost.value = t != null && Math.abs(t - sumItems(its)) > 0.009 ? (window.LANG === 'en' ? t.toFixed(2) : t.toFixed(2).replace('.', ',')) : '';
+      rows.dispatchEvent(new Event('input'));
+      return r.note ? String(r.note).slice(0, 200) : '';
+    });
+    if (rows) {   // запчастини: позиції, як у ТО; «Разом» за замовчуванням — Сума позицій
+      const addB = el.querySelector('[data-x=iadd]');
+      const syncAdd = () => { const last = [...rows.querySelectorAll('[name=iname]')].pop(); addB.hidden = !!last && !last.value.trim();
+        const t = sumItems(readItems(f)); f.cost.placeholder = t ? eur(t).replace(/^[^\d-]+/, '') : 'Сума позицій'; };
+      addB.onclick = () => { rows.insertAdjacentHTML('beforeend', itemRow()); syncAdd(); [...rows.querySelectorAll('[name=iname]')].pop()?.focus(); };
+      rows.onclick = e => { if (e.target.closest('[data-x=irm]')) { e.target.closest('.irow').remove(); if (!rows.querySelector('.irow')) rows.insertAdjacentHTML('beforeend', itemRow()); syncAdd(); } };
+      rows.addEventListener('input', syncAdd); syncAdd();
+    }
+    f.onsubmit = async e => { e.preventDefault();
+      if (rows) { const items = readItems(f); if (!items.length) return toast('Додай хоча б одну позицію');
+        const cost = num(f.cost.value) ?? (items.some(i => i.price != null) ? sumItems(items) : null); if (cost == null) return toast('Вкажи ціни позицій або суму');
+        for (const sh of Object.values(shots)) { try { const blob = sh.isPdf ? sh.file : await shrink(sh.file, 2200); const up = await assetsApi.upload(blob);
+          files.push({ id: up.id, name: 'Чек', type: up.contentType || blob.type }); } catch (err) { toast('Чек не зберігся'); } }
+        const v = { ...x, id: x.id || uid(), carId: x.carId || c.id, type: 'parts', items, title: items.map(i => i.name || i.code).join(', '), date: f.date.value, cost, place: '', km: x.km === '' ? null : x.km ?? null, files };
+        delete v.test; close(); put('expenses', v); return; }
       const v = { ...x, id: x.id || uid(), carId: x.carId || c.id, type: f.querySelector('input[name=type]:checked')?.value || 'other', title: f.title ? f.title.value.trim() : (x.title || ''), date: f.date.value, cost: num(f.cost.value), place: f.place ? f.place.value.trim() : x.type === 'fine' ? '' : (x.place || ''), km: f.km ? num(f.km.value) : (x.km === '' ? null : x.km ?? null), files };
       if (v.cost == null) return toast('Вкажи суму');
       delete v.test; close(); put('expenses', v); };
@@ -559,8 +664,8 @@ function recLine(r) {
     </div>`;
 }
 function recsBlock(c) {
-  const open = D.recs.filter(r => r.carId === c.id && !r.done).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
-    closed = D.recs.filter(r => r.carId === c.id && r.done).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const open = D.recs.filter(r => r.carId === c.id && !r.done).sort(byDate),
+    closed = D.recs.filter(r => r.carId === c.id && r.done).sort(byDate);
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('fuel', HI.CLIP)}Рекомендації СТО</h2><button class="link" data-act="rec-new">+ Додати</button></div>`;
   if (!open.length && !closed.length) return head + hint('Відкритих рекомендацій немає. Тут з’являться поради з СТО.', 'recs') + '\n  ';
   return `${head}<section class="card tl recs-card">
@@ -662,7 +767,7 @@ function svcDetail(s) {
   sheet(`<div class="doc-head"><b>${SVC_KINDS[svcKind(s)] || 'ТО'}</b></div>
     ${done.length ? `<div class="chips">${svcDoneIds(s).map(id => { const n = car().plan.find(p => p.id === id).name; return `<span class="chip chip-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${PLAN_IC[id] || PLAN_IC._}</svg>${esc(n)}</span>`; }).join('')}</div>` : ''}
     ${(s.items || []).length ? `<table class="items"><tbody>${s.items.map(i => `<tr><td>${esc(i.name)}${i.code ? `<small>${esc(i.code)}</small>` : ''}</td><td class="n">${i.price != null ? eur(i.price) : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-    <dl class="kv kv-lines"><dt>Дата</dt><dd>${fmtD(s.date)}</dd>${s.km != null ? `<dt>Пробіг</dt><dd>${esc(km(s.km))}</dd>` : ''}${s.invoice ? `<dt>Рахунок</dt><dd>${esc(s.invoice)}</dd>` : ''}${s.garage ? `<dt>СТО</dt><dd>${esc(s.garage)}</dd>` : ''}${s.total != null ? `<dt>Вартість</dt><dd><b>${eur(s.total)}</b></dd>` : ''}${s.notes ? `<dt>Примітки</dt><dd>${esc(s.notes)}</dd>` : ''}<dt>Файли</dt><dd>${(s.files || []).length ? fileLinks(s.files) : '<span class="muted">—</span>'}</dd></dl>
+    <dl class="kv kv-lines"><dt>Дата</dt><dd>${fmtD(s.date)}</dd>${s.km != null ? `<dt>Пробіг</dt><dd>${esc(km(s.km))}</dd>` : ''}${s.invoice ? `<dt>Рахунок</dt><dd>${esc(s.invoice)}</dd>` : ''}${s.garage ? `<dt>СТО</dt><dd>${esc(s.garage)}</dd>` : ''}${s.total != null ? `<dt>Вартість</dt><dd><b>${eur(s.total)}</b></dd>` : ''}${s.notes ? `<dt>Примітки</dt><dd>${esc(s.notes)}</dd>` : ''}${filesRow(s.files, 'Накладна', true)}</dl>
     <div class="actions">${delBtn()}<button type="button" class="btn ghost" id="svEd">Редагувати</button><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('[data-x=del]').onclick = () => confirmBox($('#modal'), `Видалити запис ТО від ${fmtD(s.date)}?`, async () => { close(); await del('services', s.id); toast('Запис видалено'); });
     el.querySelector('#svEd').onclick = () => { close(); svcSheet(s); }; });
@@ -717,7 +822,8 @@ function yearStats(c, yr) {
     { t: 'park', name: 'Паркінг', v: sum(ex.filter(x => x.type === 'parking').map(x => x.cost)) },
     { t: 'toll', name: 'Дороги', v: sum(ex.filter(x => x.type === 'toll').map(x => x.cost)) },
     { t: 'fine', name: 'Штрафи', v: sum(ex.filter(x => x.type === 'fine').map(x => x.cost)) },
-    { t: 'other', name: 'Інше', v: sum(ex.filter(x => !['wash', 'tire', 'fine', 'parking', 'toll'].includes(x.type)).map(x => x.cost)) }
+    { t: 'parts', name: 'Запчастини', v: sum(ex.filter(x => x.type === 'parts').map(x => x.cost)) },
+    { t: 'other', name: 'Інше', v: sum(ex.filter(x => !['wash', 'tire', 'fine', 'parking', 'toll', 'parts'].includes(x.type)).map(x => x.cost)) }
   ].filter(x => x.v > 0).sort((a, b) => b.v - a.v);
   const spent = sum(cats.map(x => x.v));
   const fuel = fuelStats(c, from); if (to) { const f2 = fuelStatsList(c, from, to); Object.assign(fuel, f2); }
@@ -851,7 +957,7 @@ function fuelSheet(x) {
     <div class="g2">${input('liters', 'Літри', x.liters, 'number')}${input('price', `Ціна за л, ${cs()}`, x.price, 'number')}</div>
     <div class="g2">${input('total', `Сума, ${cs()}`, x.total, 'number')}${input('station', 'АЗС', x.station)}</div>
     <label class="chk"><input type="checkbox" name="full"${x.full === true ? ' checked' : ''}><span>Заправив до повного бака</span></label></div>
-    ${!isNew ? filesField(x.files, 'Фото') : ''}${acts(!isNew)}</form>`, el => {
+    ${!isNew ? filesField(x.files, 'Чек', '+ Прикріпити чек') : ''}${acts(!isNew)}</form>`, el => {
     const f = el.querySelector('form'), status = el.querySelector('.ai-status');
     el.querySelector('[data-ai-lock]')?.addEventListener('click', () => aiSheet(() => fuelSheet()));
     /* нова заправка: спершу фото чека й одометра, або «Ввести вручну» */
@@ -976,7 +1082,7 @@ function viewDocs() {
 function docDetail(d) {
   if (!d) return; const st = docStatus(d), dl = daysTo(d.to);
   sheet(`<div class="doc-head"><b>${esc(docTitle(d))}</b><span class="badge s-${st}">${dl < 0 ? `архів · ${-dl} дн. тому` : dl === 0 ? 'сьогодні' : `ще ${dl} дн.`}</span></div>
-    <dl class="kv kv-lines"><dt>Діє до</dt><dd class="dd-renew"><b>${fmtD(d.to)}</b><button type="button" class="link" id="dRn">Оновити термін</button></dd>${d.from ? `<dt>Видано</dt><dd>${fmtD(d.from)}</dd>` : ''}${d.number ? `<dt>Номер</dt><dd>${esc(d.number)}</dd>` : ''}${d.issuer ? `<dt>Ким</dt><dd>${esc(d.issuer)}</dd>` : ''}${d.cost != null ? `<dt>Сума</dt><dd>${eur(d.cost)}</dd>` : ''}${d.notes ? `<dt>Примітки</dt><dd>${esc(d.notes)}</dd>` : ''}<dt>Файли</dt><dd>${(d.files || []).length ? fileLinks(d.files) : '<span class="muted">—</span>'}</dd></dl>
+    <dl class="kv kv-lines"><dt>Діє до</dt><dd class="dd-renew"><b>${fmtD(d.to)}</b><button type="button" class="link" id="dRn">Оновити термін</button></dd>${d.from ? `<dt>Видано</dt><dd>${fmtD(d.from)}</dd>` : ''}${d.number ? `<dt>Номер</dt><dd>${esc(d.number)}</dd>` : ''}${d.issuer ? `<dt>Ким</dt><dd>${esc(d.issuer)}</dd>` : ''}${d.cost != null ? `<dt>Сума</dt><dd>${eur(d.cost)}</dd>` : ''}${d.notes ? `<dt>Примітки</dt><dd>${esc(d.notes)}</dd>` : ''}${filesRow(d.files, 'Скан', true)}</dl>
     <div class="actions">${delBtn()}<button type="button" class="btn ghost" id="dEd">Редагувати</button><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('[data-x=del]').onclick = () => confirmBox($('#modal'), `Видалити «${docTitle(d)}» до ${fmtD(d.to)}?`, async () => { close(); await del('docs', d.id); toast('Документ видалено'); });
     el.querySelector('#dEd').onclick = () => { close(); docSheet(d); };
@@ -1067,7 +1173,7 @@ const swapTitle = t => t?.season === 'winter' ? 'Заміна гуми на зи
 function tireSwap(c) {
   const all = c.tires || [], cur = all.find(t => !t.removedDate && !t.stored), st = all.find(t => !t.removedDate && t.stored), now = curKm(c);
   if (!st) return;
-  const last = D.expenses.filter(x => x.carId === c.id && x.type === 'tire').sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  const last = D.expenses.filter(x => x.carId === c.id && x.type === 'tire').sort(byDate)[0];
   sheet(`<form novalidate><h3>${cur ? swapTitle(st) : 'Встановити шини'}</h3>
     <p class="muted small">Ставимо ${esc(st.brand || 'інший комплект')}${cur ? `, ${esc(cur.brand || 'поточні')} — на зберігання` : ''}. Вартість шиномонтажу піде у витрати й хронологію.</p>
     <div class="g2">${input('date', 'Дата', iso(today()), 'date')}${input('km', 'Пробіг, км', now ?? '', 'number', 'inputmode="numeric"')}</div>
@@ -1261,14 +1367,14 @@ function viewCar() {
 }
 const listOpen = {};
 function expBlock(c, type, title, ic, act, hintTxt) {
-  const list = D.expenses.filter(x => x.carId === c.id && x.type === type).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const list = D.expenses.filter(x => x.carId === c.id && x.type === type).sort(byDate);
   /* ТЕСТ: векторна іконка біля заголовка (прибрати після тесту) */
   const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-${ic} h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>${title}</h2><button class="link" data-act="${act}">+ Додати</button></div>`;
   if (!list.length) return head + hint(hintTxt, ic);
   const one = { fine: 'Штраф', parking: 'Паркінг', toll: 'Плата за дорогу' }[type], open = listOpen[type];
   const rows = (open ? list : list.slice(0, 5)).map(x => `<button class="tl-row" data-act="exp-edit" data-id="${esc(x.id)}">
       <span class="tl-ic tl-${ic}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>
-      <span class="tl-main"><span class="tl-l1"><b>${one}</b><span class="tl-cost">${x.cost != null ? eur(x.cost) : ''}</span></span>${x.title || (type !== 'fine' && x.place) ? `<small class="tl-place">${esc([x.title, type !== 'fine' ? x.place : ''].filter(Boolean).join(' · '))}</small>` : ''}<small>${fmtD(x.date)}</small></span></button>`).join('');
+      <span class="tl-main"><span class="tl-l1"><b>${one}</b><span class="tl-cost">${x.cost != null ? eur(x.cost) : ''}</span></span>${x.title || (type !== 'fine' && x.place) ? `<small class="tl-place${type === 'fine' ? ' clamp3' : ''}">${esc([x.title, type !== 'fine' ? x.place : ''].filter(Boolean).join(' · '))}</small>` : ''}<small>${fmtD(x.date)}</small></span></button>`).join('');
   return head + `<section class="card tl">${rows}${list.length > 5 ? `<button class="link more" data-act="list-toggle" data-id="${type}">${open ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
 const finesBlock = c => expBlock(c, 'fine', 'Штрафи', 'fine', 'fine-new', 'Тут збиратимуться штрафи — дата, за що й сума. Вони потраплять і в хронологію.');
@@ -1276,9 +1382,9 @@ const tollBlock = c => expBlock(c, 'toll', 'Плата за дороги', 'toll
 const parkBlock = c => expBlock(c, 'parking', 'Паркінг', 'park', 'park-new', 'Записуй оплату паркінгу — тут буде видно, скільки на нього йде. Записи потраплять і в хронологію.');
 const carThumb = x => `<span class="cp-thumb${x.heroBg ? ' custom' : ''}${x.heroFit === 'cover' ? ' fit-cover' : ''}"${x.heroBg && /^#[0-9a-f]{6}$/i.test(x.heroBg) ? ` style="--hero-bg:${x.heroBg}"` : ''}>${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}</span>`;
 /* вікно-інформація: рядки kv + файли; «Редагувати» відкриває форму (там і видалення) */
-function infoSheet(title, kv, files, onEdit) {
-  sheet(`<div class="doc-head"><b>${esc(title)}</b></div>
-    <dl class="kv kv-lines">${kv.filter(([, v]) => v != null && v !== '').map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${fileLinks(files)}
+function infoSheet(title, kv, files, onEdit, pre = '', fbase = 'Чек') {
+  sheet(`<div class="doc-head"><b>${esc(title)}</b></div>${pre}
+    <dl class="kv kv-lines">${kv.filter(([, v]) => v != null && v !== '').map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${filesRow(files, fbase)}</dl>
     <div class="actions"><button type="button" class="btn ghost" id="infEd">Редагувати</button><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('#infEd').onclick = () => { close(); setTimeout(onEdit, 50); };
   });
@@ -1288,15 +1394,18 @@ function expInfo(x) {
   const k = x.km != null ? km(x.km) : '', d = fmtD(x.date), edit = () => expSheet(D.expenses.find(e => e.id === x.id) || x);
   if (x.type === 'wash') return infoSheet('Мийка', [['Дата', d], ['Автомийка', x.place], ['Що робили', x.title], ['Пробіг', k], ['Ціна', eur(x.cost)]], x.files, edit);
   if (x.type === 'tire') return infoSheet('Шиномонтаж', [['Що робили', x.title], ['Дата', d], ['Де', x.place], ['Пробіг', k], ['Сума', eur(x.cost)]], x.files, edit);
-  if (x.type === 'toll') return infoSheet('Плата за дорогу', [['Дата', d], ['Дорога / ділянка', x.place], ['Сума', eur(x.cost)]], x.files, edit);
+  if (x.type === 'toll') return infoSheet('Плата за дорогу', [['Дата', d], ['Дорога', x.place], ['Сума', eur(x.cost)]], x.files, edit);
   if (x.type === 'parking') return infoSheet('Паркінг', [['Дата', d], ['Де', x.place], ['Сума', eur(x.cost)]], x.files, edit);
-  if (x.type === 'fine') return infoSheet('Штраф', [['За що', x.title], ['Дата', d], ['Сума', eur(x.cost)]], x.files, edit);
+  if (x.type === 'parts') return x.items?.length
+    ? infoSheet('Запчастини', [['Дата', d], ['Разом', eur(x.cost)]], x.files, edit, `<table class="items"><tbody>${x.items.map(i => `<tr><td>${esc(i.name)}${i.code ? `<small>${esc(i.code)}</small>` : ''}</td><td class="n">${i.price != null ? eur(i.price) : ''}</td></tr>`).join('')}</tbody></table>`)
+    : infoSheet('Запчастини', [['Що купив', x.title], ['Дата', d], ['Сума', eur(x.cost)]], x.files, edit);
+  if (x.type === 'fine') return infoSheet('Штраф', [['За що', x.title], ['Дата', d], ['Сума', eur(x.cost)]], x.files, edit, '', 'Документ');
   return infoSheet('Витрата', [['Що купив / зробив', x.title], ['Дата', d], ['Де', x.place], ['Пробіг', k], ['Сума', eur(x.cost)]], x.files, edit);
 }
 function fuelInfo(x) {
   const kv = [['Дата', fmtD(x.date)], ['АЗС', x.station], ['Пробіг', x.km != null ? km(x.km) : ''], ['Літри', x.liters != null ? (+x.liters).toLocaleString(LOC(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' л' : ''], ['Ціна за літр', x.price != null ? fmtCur(+x.price, 3) : ''], ['Сума', eur(x.total)], ['Повний бак', x.full ? 'Так' : 'Ні']].filter(([, v]) => v);
   sheet(`<div class="doc-head"><b>Заправка</b></div>
-    <dl class="kv kv-lines">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${fileLinks(x.files)}
+    <dl class="kv kv-lines">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${filesRow(x.files, 'Чек')}</dl>
     <div class="actions"><button type="button" class="btn ghost" id="fiEd">Редагувати</button><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('#fiEd').onclick = () => { close(); setTimeout(() => fuelSheet(D.fuel.find(f => f.id === x.id) || x), 50); };
   });
@@ -1314,7 +1423,7 @@ let washOpen = false;
 const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
 const agoTxt = date => { const d = Math.floor((Date.now() - Date.parse(date)) / 864e5); return d < 1 ? 'сьогодні' : d < 31 ? d + ' дн. тому' : d < 365 ? Math.round(d / 30.4) + ' міс тому' : (d / 365.25).toFixed(1).replace('.', ',') + ' р. тому'; };
 function washBlock(c) {
-  const list = D.expenses.filter(x => x.carId === c.id && x.type === 'wash').map(x => ({ ...x, price: x.cost })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const list = D.expenses.filter(x => x.carId === c.id && x.type === 'wash').map(x => ({ ...x, price: x.cost })).sort(byDate);
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('wash', TL_IC.wash)}Мийки</h2><button class="link" data-act="wash-new">+ Додати</button></div>`;
   if (!list.length) return head + hint('Записуй мийки — тут буде видно, коли була остання, скільки разів цього року і скільки на це пішло.', 'wash');
   const y = String(new Date().getFullYear()), yl = list.filter(w => (w.date || '').startsWith(y)), ys = yl.reduce((a, w) => a + (w.price || 0), 0);
@@ -1326,11 +1435,11 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
 }
-const APP_VER = '0.3.8 · бета';
+const APP_VER = '0.3.9 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
-  const inst = standalone ? '' : '<dt>Встановлення</dt><dd><button type="button" class="link ver-l" data-act="install-guide">Як встановити<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dd>';
+  const inst = standalone ? '' : '<dt>Інсталяція</dt><dd><button type="button" class="link ver-l" data-act="install-guide">Як встановити<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dd>';
   return `<h2 class="h-pic"><span class="tl-ic tl-other h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></span>Про додаток</h2><section class="card about">
     <div class="about-head"><img src="icons/icon-192.png?v=2" alt=""><div><b>CarLOG</b><small>Облік авто: ТО, пальне, документи й витрати</small></div></div>
     <dl class="kv kv-lines"><dt>Версія</dt><dd><button type="button" class="link ver-l" data-act="changelog">${APP_VER}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dd><dt>Дані</dt><dd><a class="dev-l" href="https://olexandrprylipko.github.io/carlog/privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Політика конфіденційності</span></a></dd>${inst}
@@ -1568,7 +1677,7 @@ function odoList(c) {
       ...(t.periods || []).flatMap(p => [p.from && p.fromKm != null ? { date: p.from, km: p.fromKm, src: 'Шини' } : null, p.to && p.toKm != null ? { date: p.to, km: p.toKm, src: 'Шини' } : null]),
       !t.stored && !t.removedDate && (t.swapDate || t.date) && (t.mountKm ?? t.km) != null ? { date: t.swapDate || t.date, km: t.mountKm ?? t.km, src: 'Шини' + (t.brand ? ' · ' + t.brand : '') } : null,
       t.removedDate && t.removedKm != null ? { date: t.removedDate, km: t.removedKm, src: 'Шини' } : null].filter(Boolean))]
-    .sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km);
+    .sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km || idT(b) - idT(a));
 }
 /* Редагувати можна лише найсвіжіший запис пробігу, і лише якщо він внесений вручну */
 function odoEditable(c) { const top = odoList(c)[0]; return top && top.i != null ? top.i : null; }
@@ -1692,6 +1801,7 @@ function photoMode(f, el, HINT, shots, run) {
       slot.querySelector('.shot-ph').innerHTML = imgs[0] ? `<img src="${URL.createObjectURL(imgs[0])}" alt=""><small class="shot-l">${isPdf ? 'PDF' : 'Фото'}</small>` : `${FILE_ICON}<small class="shot-l">${esc(file.name)}</small>`;
       go(); }; });
 }
+const sumItems = items => +items.reduce((a, i) => a + (+i.price || 0), 0).toFixed(2);
 function readItems(f) { return [...f.querySelectorAll('.irow')].map(r => ({ name: r.querySelector('[name=iname]').value.trim(), code: r.querySelector('[name=icode]').value.trim(), qty: 1, price: num(r.querySelector('[name=iprice]').value) })).filter(i => i.name || i.code); }
 
 function recSheet(r) {
@@ -2137,7 +2247,7 @@ function actHandler(e) {
     case 'go-docs': { go('car'); const dd = D.docs.find(d => d.id === id) || docGroups(c).find(g => g.key === id)?.all[0];
       if (dd) docDetail(dd); return; }
     case 'go-fuel': return go('fuel');
-    case 'tot-go': { const T = { fuel: ['fuel'], svc: ['history'], wash: ['maint', '.wash-card'], tire: ['maint', '.tires-one'], tax: ['car', '[data-act=doc-new]'], fine: ['car', '[data-act=fine-new]'], park: ['car', '[data-act=park-new]'], toll: ['car', '[data-act=toll-new]'], other: ['home', '.card.tl'] }[id]; if (!T) return;
+    case 'tot-go': { const T = { fuel: ['fuel'], svc: ['history'], wash: ['maint', '.wash-card'], tire: ['maint', '.tires-one'], tax: ['car', '[data-act=doc-new]'], fine: ['car', '[data-act=fine-new]'], park: ['car', '[data-act=park-new]'], toll: ['car', '[data-act=toll-new]'], parts: ['home', '.card.tl'], other: ['home', '.card.tl'] }[id]; if (!T) return;
       go(T[0]); if (T[1]) setTimeout(() => { const el = document.querySelector(T[1]); const h = el?.closest('.row-head') || el?.previousElementSibling || el;
         if (!h) return; const se = document.scrollingElement || document.documentElement, max = Math.max(0, se.scrollHeight - window.innerHeight);
         const y = Math.min(max, Math.max(0, h.getBoundingClientRect().top + window.scrollY - (document.querySelector('.top')?.offsetHeight || 70) - 8)); if (y > 4) window.scrollTo(0, y); }, 60); return; }

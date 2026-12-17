@@ -1257,3 +1257,63 @@ section.card.ig{padding:14px}
 .shots-lock .shot-ph small{color:var(--none)}
 /* ПК, ширше 1280px: лінія і справа від контенту — застосунок у рамці з обох боків */
 @media(min-width:1281px){body::after{content:"";position:fixed;top:0;bottom:0;right:calc(var(--gut) - 1px);width:1px;background:var(--line);pointer-events:none;z-index:7}}
+/* запчастини */
+.tl-parts{background:color-mix(in srgb,#d9843b 18%,transparent);color:#d9843b}
+.tot-bar i.tl-parts{color:#d9843b}
+/* довгі значення: підпис зліва — по верхньому краю */
+.kv-lines dt{align-items:flex-start}.kv-lines dd:not(.dd-renew){align-items:flex-start}
+/* пробіг по місяцях */
+.mk-yr{margin-left:8px;font-size:.62em;font-weight:600;color:var(--muted)}
+.mk{padding:16px 12px 14px}
+.mk-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end}
+.mk-col{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.mk-v{font-size:9.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;writing-mode:vertical-rl;transform:rotate(180deg);height:44px;display:flex;align-items:center;justify-content:flex-start}
+.mk-bar{width:100%;max-width:26px;height:110px;display:flex;align-items:flex-end;border-radius:6px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mk-bar i{display:block;width:100%;border-radius:6px;background:color-mix(in srgb,var(--brand) 55%,transparent)}
+.mk-bar i.ap{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--brand) 50%,transparent) 0 4px,color-mix(in srgb,var(--brand) 28%,transparent) 4px 8px)}
+.mk-col.cur .mk-bar i{background:var(--brand)}
+.mk-col.cur .mk-m{color:var(--brand);font-weight:700}
+.mk-col.fut .mk-bar{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.mk-m{font-size:11px;color:var(--muted)}
+.mk-foot{display:flex;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.mk-foot>div{flex:1;text-align:center}
+.mk-foot small{display:block;color:var(--muted);font-size:12px}.mk-foot b{font-size:15px}
+@media(min-width:600px){.mk-v{writing-mode:horizontal-tb;transform:none;height:auto;font-size:10.5px}.mk-bars{gap:8px}}
+/* файли в картках записів: плитки з прев'ю */
+.files-sec{margin-top:14px}
+.files-h{font-size:13px;color:var(--muted);margin-bottom:8px}
+.files.ftiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-top:0}
+.file.ftile{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px;min-height:0;border-radius:14px;text-align:center}
+.ft-img,.ft-doc{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.ft-img img{width:100%;height:100%;object-fit:cover;display:block}
+.ft-doc{display:grid;place-content:center;justify-items:center;gap:4px;color:var(--brand)}
+.ft-doc svg{width:30px!important;height:30px!important}
+.ft-doc b{font-size:11px;letter-spacing:.04em}
+.ft-n{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px 2px}
+/* файли — компактні картки: іконка + назва + тип */
+.files.ftiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.file.ftile{flex-direction:row;align-items:center;gap:10px;padding:8px 12px 8px 8px;text-align:left;min-height:56px}
+.ftile .ft-ic{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--brand) 13%,transparent);color:var(--brand)}
+.ftile .ft-ic svg{width:21px!important;height:21px!important;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ftile .ft-t{display:flex;flex-direction:column;min-width:0;gap:1px}
+.ftile .ft-t b{font-size:14.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ftile .ft-t small{font-size:12px;color:var(--muted);font-weight:500}
+.dd-files{display:block!important}
+.dd-files .files-sec{margin-top:0}
+.dd-files .files.ftiles{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.vclose{display:grid;place-items:center;padding:0}.vclose svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.ftile .ft-ic svg{width:24px!important;height:24px!important}
+.tl-place.clamp3{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;text-overflow:clip}
+.tl-place.clamp3{padding-right:5.6em}
+/* стандарт: ліва колонка підписів однакової ширини всюди */
+dl.kv,.tires .kv-lines,.kv.kv-lines{grid-template-columns:var(--kv-l,118px) minmax(0,1fr)}
+dl.kv dt{overflow-wrap:break-word;hyphens:auto}
+/* колонка підписів = найдовший підпис «Пробіг на них» (100px) + 20px до значення */
+dl.kv,.tires .kv-lines,.kv.kv-lines{--kv-l:100px;column-gap:20px}
+.kv.kv-lines{column-gap:0}.kv-lines dd{padding-left:20px}
+.about dl.kv{--kv-l:104px}
+/* відступ від підпису до значення — 10px */
+dl.kv,.tires .kv-lines{column-gap:10px}
+.kv.kv-lines{column-gap:0}.kv-lines dd{padding-left:10px}
+.about dl.kv{--kv-l:100px}
+.about dl.kv{--kv-l:76px}
