@@ -369,16 +369,10 @@ function viewHome() {
     return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small class="nw">${d ? 'до&nbsp;' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
   ${totalsBlock(c)}
-  ${monthBlock(c)}
-  ${yearBlock(c)}
+  ${kmBlock(c)}
 `;
 }
 const PLAN_PHRASE = { oil: 'масло й масляний фільтр', air: 'повітряний фільтр', cabin: 'фільтр салону' };
-function setInterval_(c, v) {
-  if (!(v >= 1000)) return toast('Вкажи інтервал від 1 000 км');
-  const plan = c.plan.some(p => p.id === 'oil') ? c.plan.map(p => p.id === 'oil' ? { ...p, km: v } : p) : [{ ...PLAN()[0], km: v }, ...c.plan];
-  put('cars', { ...c, plan }).then(ok => ok && toast(`Інтервал ТО: ${km(v)}`));
-}
 const hint = (t, art) => `<section class="card next hint">${art ? `<img class="hint-art" src="empty-${art}.webp" alt="" aria-hidden="true">` : ''}<p class="muted">${t}</p></section>`;
 function nextInfo(c) {
   const rs = c.plan.map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null);
@@ -447,6 +441,15 @@ const TL_IC = {
   parts: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M18 5c.093 0 .998-.027 1.324.026c.984.16 1.637 1.005 1.676 1.974v12c-.046 1.146-.854 1.954-2 2H4c-.535-.022-1.03-.202-1.414-.586S2.022 19.535 2 19V7c.039-.969.692-1.814 1.676-1.974C4.002 4.973 4.907 5 5 5V4l.026-.229c.186-.797 1.244-1.033 1.754-.396c.149.184.207.392.22.625v1h9V4l.026-.229c.186-.797 1.244-1.033 1.754-.396c.149.184.207.392.22.625Zm-4 7h-1l-.229.026c-.797.186-1.033 1.244-.396 1.754c.184.149.392.207.625.22h1v1l.026.229c.186.797 1.244 1.033 1.754.396A1.04 1.04 0 0 0 16 15v-1h1l.229-.026c.797-.186 1.033-1.244.396-1.754A1.04 1.04 0 0 0 17 12h-1v-1l-.026-.229c-.186-.797-1.244-1.033-1.754-.396A1.04 1.04 0 0 0 14 11Zm-8 0c-1.039.06-1.407 1.425-.44 1.898A1 1 0 0 0 6 14h3c.46-.026.865-.305.974-.771c.15-.645-.344-1.193-.974-1.229Z"/></g>',
   other: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M16 6h2.035c.626.025 1.202.279 1.589.785c.258.337.378.724.41 1.144l.428 12c-.001.596-.212 1.154-.662 1.559c-.375.337-.838.493-1.336.512H5.536l-.302-.023c-1.019-.154-1.695-1.046-1.696-2.048l.428-12c.039-.522.229-1 .61-1.368c.382-.368.866-.54 1.389-.561H8c.024-.411.012-.517.106-.917c.202-.865.7-1.649 1.392-2.204c1.989-1.596 4.975-.925 6.096 1.362c.276.564.37 1.138.406 1.759m-6 0h4c-.027-.33-.069-.62-.223-.919c-.806-1.558-3.122-1.379-3.675.287c-.09.272-.079.347-.102.632"/></g>'
 };
+/* «Показати ще»: списки розгортаються по 5 записів */
+const PAGE = 5, pager = {};
+const shown = k => pager[k] || PAGE;
+function moreBtn(k, total) {
+  if (total <= PAGE) return '';
+  const n = shown(k);
+  return n >= total ? `<button class="link more" data-act="pg-less" data-id="${k}">Згорнути</button>`
+    : `<button class="link more" data-act="pg-more" data-id="${k}">Показати ще</button>`;
+}
 let tlAll = false;
 const ICO = {
   drop: '<g fill="currentColor" stroke="none"><path fill="currentColor" d="M12.264 2.081c.422.098.758.461 1.071.737a28.6 28.6 0 0 1 2.929 2.974c1.79 2.112 3.442 4.664 3.702 7.487C20.395 17.941 16.676 22 12 22c-4.386 0-8.015-3.604-8-8c.009-2.651 1.347-5.114 2.908-7.176c1.03-1.362 2.211-2.612 3.477-3.757c.512-.462 1.106-1.164 1.879-.986"/></g>',
@@ -474,13 +477,13 @@ function timeline(c) {
   (c.odo || []).filter(o => /^MOT/i.test(o.src || '') && !docDays.has(o.date)).forEach(o => ev.push({ t: 'mot', date: o.date, title: 'MOT', sub: km(o.km), cost: null, act: 'go-docs', id: 'mot' }));
   ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1) || idT(b) - idT(a)));
   if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.', 'timeline')}`;
-  const list = tlAll ? ev : ev.slice(0, 5);
+  const list = ev.slice(0, shown('tl'));
   return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
     <button class="tl-row" data-act="${e.act}" data-id="${esc(e.id)}">
       <span class="tl-ic tl-${e.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[e.t] || TL_IC.tax}</svg></span>
       <span class="tl-main"><span class="tl-l1"><b>${esc(e.title)}</b><span class="tl-cost">${e.cost != null ? eur(e.cost) : ''}</span></span>${e.place ? `<small class="tl-place${e.t === 'fine' ? ' clamp3' : ''}">${esc(e.place)}</small>` : ''}<small>${fmtD(e.date)}${e.sub ? ' · ' + esc(e.sub) : ''}</small></span>
     </button>`).join('')}
-    ${ev.length > 5 ? `<button class="link more" data-act="tl-all">${tlAll ? 'Згорнути' : `Показати всі (${ev.length})`}</button>` : ''}</section>`;
+    ${moreBtn('tl', ev.length)}</section>`;
 }
 /* Пробіг по роках: показник одометра на 1 січня — інтерполяція між найближчими записами */
 function yearKm(c) {
@@ -515,13 +518,13 @@ function monthKm(c) {
     const s = Date.UTC(y, m, 1), e = Date.UTC(y, m + 1, 1);
     let a = at(s); if (!a && first.t >= s && first.t < e) a = { km: first.km, approx: false };
     const b = e <= last.t ? at(e) : last.t >= s ? { km: last.km, approx: m !== mNow } : null;   // місяць, де останній запис посередині, — неповний
-    out.push({ m, v: a && b ? Math.max(0, Math.round(b.km - a.km)) : null, approx: !!(a && b && (a.approx || b.approx)), cur: m === mNow });
+    out.push({ m, raw: a && b ? Math.max(0, b.km - a.km) : null, v: a && b ? Math.max(0, Math.round(b.km - a.km)) : null, approx: !!(a && b && (a.approx || b.approx)), cur: m === mNow });
   }
   return out.some(x => x.v) ? { y, ms: out } : null;
 }
 function monthBlock(c) {
   const r = monthKm(c); if (!r) return '';
-  const vals = r.ms.filter(x => x.v != null), max = Math.max(...vals.map(x => x.v), 1), tot = vals.reduce((a, x) => a + x.v, 0);
+  const vals = r.ms.filter(x => x.v != null), max = Math.max(...vals.map(x => x.v), 1), tot = Math.round(vals.reduce((a, x) => a + x.raw, 0));   // сума неокруглених — як у «Пробігу по роках»
   const done = vals.filter(x => !x.cur && x.v > 0), avg = done.length ? Math.round(done.reduce((a, x) => a + x.v, 0) / done.length) : null;
   const fmt = v => v.toLocaleString(LOC());
   return `<div class="row-head"><h2 class="h-pic">${hIc('park', HI.ROUTE)}Пробіг по місяцях<span class="mk-yr">${r.y}</span></h2></div>
@@ -529,20 +532,32 @@ function monthBlock(c) {
       <small class="mk-v">${x.v ? (x.approx ? '≈' : '') + fmt(x.v) : '&nbsp;'}</small>
       <span class="mk-bar"><i${x.approx ? ' class="ap"' : ''} style="height:${x.v ? Math.max(3, Math.round(x.v / max * 100)) : 0}%"></i></span>
       <span class="mk-m">${MON_S[x.m]}</span></div>`).join('')}</div>
-    <div class="mk-foot"><div><small>Разом за рік</small><b>${esc(km(tot))}</b></div>${avg != null ? `<div><small>В середньому на місяць</small><b>${esc(km(avg))}</b></div>` : ''}</div></section>`;
+    <div class="mk-foot"><div><small><span>Разом за</span> ${r.y}</small><b>${esc(km(tot))}</b></div>${avg != null ? `<div><small>В середньому на місяць</small><b>${esc(km(avg))}</b></div>` : ''}</div></section>`;
+}
+/* Пробіг: один блок з перемикачем «Місяці / Роки» (вибір пам'ятається) */
+let kmMode = 'm';
+function kmBlock(c) {
+  const mb = monthBlock(c), yb = yearBlock(c);
+  if (!mb) return yb;   // за цей рік даних немає — лише роки, як раніше
+  const strip = h => h.replace(/^\s*<div class="row-head">[\s\S]*?<\/h2><\/div>/, '');
+  const info = (yb.match(/<button class="info-i"[\s\S]*?<\/button>/) || [''])[0];
+  const m = kmMode !== 'y';
+  return `<div class="row-head km-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг<span class="km-info"${m ? ' hidden' : ''}>${info}</span></h2>
+    <div class="km-seg" role="tablist"><button type="button" role="tab" class="${m ? 'on' : ''}" data-act="km-mode" data-id="m" aria-selected="${m}">Місяці</button><button type="button" role="tab" class="${m ? '' : 'on'}" data-act="km-mode" data-id="y" aria-selected="${!m}">Роки</button></div></div>
+  <div class="km-wrap"><div class="km-body" data-km="m"${m ? '' : ' hidden'}>${strip(mb)}</div><div class="km-body" data-km="y"${m ? ' hidden' : ''}>${strip(yb)}</div></div>`;
 }
 let ykAll = false;
 function yearBlock(c) {
   const all = yearKm(c);
   if (!all.length) return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div>` + hint('Пробіг за кожен рік порахується сам. Оновлюй пробіг і вказуй його в ТО та заправках — тут з’являться роки.', 'miles');
-  const max = Math.max(...all.map(y => y.v), 1), ys = ykAll ? all : all.slice(0, 5);
+  const max = Math.max(...all.map(y => y.v), 1), ys = all.slice(0, shown('yk'));
   const pk = {}; ys.forEach(y => { const st = yearStats(c, y.y); if (st && st.perKm != null && st.spent > 0) pk[y.y] = st.perKm; });
   const anyPk = ys.some(y => pk[y.y] != null);
   return `<div class="row-head"><h2 class="h-info h-pic">${hIc('park', HI.ROUTE)}Пробіг по роках<button class="info-i" data-act="yk-info" aria-label="Як рахується пробіг по роках"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button></h2></div><section class="card yk">${ys.map(y => `<div class="yk-row">
     <span class="yk-y">${y.y}</span>
     <span class="yk-mid">${anyPk ? `<small class="yk-c">${pk[y.y] != null ? cents(pk[y.y]) + '/км' : '&nbsp;'}</small>` : ''}<span class="yk-bar"><i style="width:${Math.max(2, Math.round(y.v / max * 100))}%"${y.cur ? ' class="cur"' : ''}></i></span></span>
     <span class="yk-v">${y.approx ? '≈ ' : ''}${esc(km(y.v))}${y.from ? `<small>з ${fmtD(iso(new Date(y.from))).slice(0, 5)}</small>` : ''}</span></div>`).join('')}
-    ${all.length > 5 ? `<button class="link more" data-act="yk-all">${ykAll ? 'Згорнути' : `Показати всі (${all.length})`}</button>` : ''}</section>`;
+    ${moreBtn('yk', all.length)}</section>`;
 }
 function ykInfo() {
   sheet(`<h3>Як рахується пробіг по роках</h3>
@@ -555,23 +570,43 @@ function ykInfo() {
     </ul>
     <div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Зрозуміло</button></div>`);
 }
-function totalsBlock(c) {
-  const sum = a => a.reduce((t, x) => t + (+x || 0), 0);
-  const rows = [
-    { t: 'fuel', name: 'АЗС', v: sum(D.fuel.filter(f => f.carId === c.id).map(f => f.total)) },
-    { t: 'svc', name: 'ТО', v: sum(svcs(c).map(s => s.total)) + sum((c.aligns || []).map(a => a.price)) },
-    { t: 'wash', name: 'Мийка', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'wash').map(x => x.cost)) },
-    { t: 'tire', name: 'Шини', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'tire').map(x => x.cost)) + sum((c.tires || []).map(t => t.cost)) },
-    { t: 'tax', name: 'Документи', v: sum(D.docs.filter(d => d.carId === c.id).map(d => d.cost)) },
-    { t: 'park', name: 'Паркінг', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'parking').map(x => x.cost)) },
-    { t: 'toll', name: 'Дороги', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'toll').map(x => x.cost)) },
-    { t: 'fine', name: 'Штрафи', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'fine').map(x => x.cost)) },
-    { t: 'parts', name: 'Запчастини', v: sum(D.expenses.filter(x => x.carId === c.id && x.type === 'parts').map(x => x.cost)) },
-    { t: 'other', name: 'Інше', v: sum(D.expenses.filter(x => x.carId === c.id && !['wash', 'tire', 'fine', 'parking', 'toll', 'parts'].includes(x.type)).map(x => x.cost)) }
+/* Витрати: перемикач «Весь час / Рік» і вибір року (вибір пам'ятається) */
+let totMode = 'all', totYear = null;
+function totRows(c, y) {
+  const sum = a => a.reduce((t, x) => t + (+x || 0), 0), inY = d => !y || String(d || '').startsWith(String(y));   // y — рік «2026» або місяць «2026-03»
+  const ex = D.expenses.filter(x => x.carId === c.id && inY(x.date));
+  return [
+    { t: 'fuel', name: 'АЗС', v: sum(D.fuel.filter(f => f.carId === c.id && inY(f.date)).map(f => f.total)) },
+    { t: 'svc', name: 'ТО', v: sum(svcs(c).filter(s => inY(s.date)).map(s => s.total)) + sum((c.aligns || []).filter(a => inY(a.date)).map(a => a.price)) },
+    { t: 'wash', name: 'Мийка', v: sum(ex.filter(x => x.type === 'wash').map(x => x.cost)) },
+    { t: 'tire', name: 'Шини', v: sum(ex.filter(x => x.type === 'tire').map(x => x.cost)) + sum((c.tires || []).filter(t => inY(t.date)).map(t => t.cost)) },
+    { t: 'tax', name: 'Документи', v: sum(D.docs.filter(d => d.carId === c.id && inY(d.from)).map(d => d.cost)) },
+    { t: 'park', name: 'Паркінг', v: sum(ex.filter(x => x.type === 'parking').map(x => x.cost)) },
+    { t: 'toll', name: 'Дороги', v: sum(ex.filter(x => x.type === 'toll').map(x => x.cost)) },
+    { t: 'fine', name: 'Штрафи', v: sum(ex.filter(x => x.type === 'fine').map(x => x.cost)) },
+    { t: 'parts', name: 'Запчастини', v: sum(ex.filter(x => x.type === 'parts').map(x => x.cost)) },
+    { t: 'other', name: 'Інше', v: sum(ex.filter(x => !['wash', 'tire', 'fine', 'parking', 'toll', 'parts'].includes(x.type)).map(x => x.cost)) }
   ].filter(r => r.v > 0).sort((a, b) => b.v - a.v);
-  const total = sum(rows.map(r => r.v)); if (!total) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.', 'costs');
-  const pct = v => total ? Math.round(v / total * 100) : 0;
-  return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати за весь час</h2><section class="card tot">
+}
+function totYears(c) {
+  const ys = new Set(), add = (d, v) => { if (d && +v > 0) ys.add(+String(d).slice(0, 4)); };
+  D.fuel.filter(f => f.carId === c.id).forEach(f => add(f.date, f.total)); svcs(c).forEach(s => add(s.date, s.total));
+  (c.aligns || []).forEach(a => add(a.date, a.price)); (c.tires || []).forEach(t => add(t.date, t.cost));
+  D.expenses.filter(x => x.carId === c.id).forEach(x => add(x.date, x.cost)); D.docs.filter(d => d.carId === c.id).forEach(d => add(d.from, d.cost));
+  return [...ys].filter(y => y > 1900).sort((a, b) => b - a);
+}
+function totMonths(c, y) {   // стовпчики по місяцях року, кожен поділений на категорії
+  const ms = Array.from({ length: 12 }, (_, m) => totRows(c, `${y}-${String(m + 1).padStart(2, '0')}`));
+  const sums = ms.map(r => r.reduce((t, x) => t + x.v, 0)), max = Math.max(...sums, 1), now = today(), fut = m => y > now.getFullYear() || (y === now.getFullYear() && m > now.getMonth());
+  const fmt = v => Math.round(v).toLocaleString(LOC());
+  return `<div class="mk-bars ty-bars">${ms.map((rows, m) => `<div class="mk-col${fut(m) ? ' fut' : ''}">
+      <small class="mk-v">${sums[m] ? fmt(sums[m]) : '&nbsp;'}</small>
+      <span class="mk-bar"><span class="tot-bar sk-col" style="height:${sums[m] ? Math.max(3, Math.round(sums[m] / max * 100)) : 0}%">${rows.slice().reverse().map(r => `<i class="tl-${r.t}" style="height:${(r.v / sums[m] * 100).toFixed(1)}%"></i>`).join('')}</span></span>
+      <span class="mk-m">${MON_S[m]}</span></div>`).join('')}</div>`;
+}
+function totCard(rows, top = '') {
+  const total = rows.reduce((t, r) => t + r.v, 0), pct = v => total ? Math.round(v / total * 100) : 0;
+  return `<section class="card tot">${top}
     ${rows.map(r => `<button type="button" class="tot-row" data-act="tot-go" data-id="${r.t}">
       <span class="tl-ic tl-${r.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[r.t]}</svg></span>
       <span class="tot-main"><span class="tot-line"><b>${r.name}</b><span class="tot-pct">${pct(r.v)}%</span><span class="tot-v">${eur(r.v)}</span></span>
@@ -579,6 +614,18 @@ function totalsBlock(c) {
     </button>`).join('')}
     <div class="tot-foot"><span>Разом</span><b>${eur(total)}</b></div>
   </section>`;
+}
+function totalsBlock(c) {
+  const all = totRows(c);
+  if (!all.length) return `<h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати</h2>` + hint('Тут буде видно, скільки всього пішло на авто — по категоріях: ТО, пальне, шини, документи. Витрати додаються в «Хронології» вище.', 'costs');
+  const ys = totYears(c), cy = today().getFullYear();
+  if (!ys.includes(totYear)) totYear = ys.includes(cy) ? cy : ys[0];
+  const y = totMode === 'y';
+  return `<div class="row-head km-head"><h2 class="h-pic">${hIc('insurance', HI.WALLET)}Витрати</h2>
+    <div class="km-seg" role="tablist"><button type="button" role="tab" class="${y ? '' : 'on'}" data-act="tot-mode" data-id="all" aria-selected="${!y}">Весь час</button><button type="button" role="tab" class="${y ? 'on' : ''}" data-act="tot-mode" data-id="y" aria-selected="${y}">Рік</button></div></div>
+  <div class="tot-wrap"><div class="km-body" data-tot="all"${y ? ' hidden' : ''}>${totCard(all)}</div>
+    <div class="km-body" data-tot="y"${y ? '' : ' hidden'}>${ys.length > 1 ? `<div class="ty-chips">${ys.map(v => `<button type="button" class="${v === totYear ? 'on' : ''}" data-act="tot-year" data-id="${v}">${v}</button>`).join('')}</div>` : ''}
+      ${ys.map(v => `<div class="ty-body" data-ty="${v}"${v === totYear ? '' : ' hidden'}>${totCard(totRows(c, v))}</div>`).join('')}</div></div>`;
 }
 function pickCategory() {
   const cats = [['fuel', 'fuel', 'АЗС'], ['svc', 'svc', 'ТО'], ['parts', 'parts', 'Запчастини'], ['wash', 'wash', 'Мийка'], ['tire', 'tire', 'Шиномонтаж'], ['parking', 'park', 'Паркінг'], ['toll', 'toll', 'Дороги'], ['fine', 'fine', 'Штраф'], ['other', 'other', 'Різне'], ['doc', 'tax', 'Документ']];
@@ -705,7 +752,7 @@ function viewHistory() {
       ...als.filter(a => yearF === 'all' || a.date.startsWith(yearF)).map(a => ({ d: a.date, k: a.km, html: () => alignCard(a) }))]
       .sort((a, b) => b.d.localeCompare(a.d) || (b.k ?? -1) - (a.k ?? -1));
     body = `
-      ${mix.length ? `<section class="card tl svc-list">${(svcAll ? mix : mix.slice(0, 5)).map(m => m.html()).join('')}${mix.length > 5 ? `<button class="link more" data-act="svc-all">${svcAll ? 'Згорнути' : `Показати всі (${mix.length})`}</button>` : ''}</section>` : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.', 'history')}`;
+      ${mix.length ? `<section class="card tl svc-list">${mix.slice(0, shown('svc')).map(m => m.html()).join('')}${moreBtn('svc', mix.length)}</section>` : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.', 'history')}`;
   }
   return `${nextService(c)}
   ${recsBlock(c)}
@@ -716,11 +763,6 @@ function viewHistory() {
     <input type="search" id="q" placeholder="Пошук: фільтр салону, EKF118A, ланцюг…" value="${esc(query)}" aria-label="Пошук по історії" autocomplete="off">
   </div>` : ''}
   <div id="hres">${all.length ? body : hint('Записів ще немає. Додай перше ТО — тут з’явиться вся історія обслуговування.', 'history')}</div>
-  <h2 class="h-pic">${hIc('tax', HI.CAL)}Інтервал ТО</h2>
-  <section class="card intv">
-    <div class="intv-presets">${[5000, 7500, 10000, 15000].map(v => `<button class="fchip${(car().plan.find(p => p.id === 'oil') || {}).km === v ? ' on' : ''}" data-act="intv" data-id="${v}">${km(v)}</button>`).join('')}</div>
-    <label class="inline">Свій інтервал <input type="number" id="intvIn" min="1000" step="500" inputmode="numeric" value="${esc((car().plan.find(p => p.id === 'oil') || {}).km ?? '')}"> км</label>
-  </section>
   <div class="row-head"><h2 class="h-pic">${hIc('mot', HI.LIST)}Регламент ТО</h2><button class="link" data-act="plan-new">+ Додати роботу</button></div>
   ${car().plan.length ? `<section class="card">${car().plan.map(p => `<button class="plan-row" data-act="plan-edit" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>${[p.km ? km(p.km) : '', p.months ? p.months + ' міс' : ''].filter(Boolean).join(' / ')}</span></button>`).join('')}
     <small>Що настане раніше — кілометри чи місяці.</small></section>` : hint('Додай роботи, які робиш на ТО: масло, фільтри, свічки… Для кожної вкажи інтервал у км або місяцях — нагадування прийде за тим, що настане раніше.')}`;
@@ -900,7 +942,7 @@ function viewFuel() {
     return { d: dPrev, l100: L ? L / d * 100 : null, eurKm: E ? E / d : null, span: d !== dPrev ? d : null }; };
   return `<div class="row-head"><h2 class="h-pic">${hIc('mot', HI.GAUGE)}Статистика</h2><button class="link" data-act="fuel-new">+ Заправка</button></div>
   <section class="card stats4">
-    <button class="st-tank" data-act="tank-edit"><small>Об'єм бака</small><b${tank ? '' : ' class="st-set"'}>${tank ? n1(tank, 0) + ' л' : `Вказати<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`}</b></button>
+    ${tank ? `<div class="st-tank"><small>Об'єм бака</small><b>${n1(tank, 0)} л</b></div>` : `<button class="st-tank" data-act="car-edit"><small>Об'єм бака</small><b class="st-set">Вказати<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></b></button>`}
     <div><small>Середня витрата</small><b>${f.per100 == null ? '—' : n1(f.per100) + ' л/100 км'}</b></div>
     <div><small>Пальне на 1 км</small><b>${cents(f.perKm)}</b></div>
     <div><small>Запас ходу (повний бак)</small><b>${range ? '≈ ' + km(range) : '—'}</b></div>
@@ -1069,7 +1111,7 @@ let archOpen = false;
 function viewDocs() {
   const c = car(), isExp = d => d.to && daysTo(d.to) < 0, gs = docGroups(c).filter(g => !isExp(g.all[0]));
   const arch = D.docs.filter(d => d.carId === c.id && isExp(d)).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
-  const archBlk = arch.length ? `<h2 class="h-pic">${hIc('other', HI.ARCH)}Архів</h2><section class="card tl arch-card">${(archOpen ? arch : arch.slice(0, 5)).map(d => `<button class="tl-row arch-row" data-act="doc-open" data-id="${esc(d.id)}"><span class="tl-main"><b>${esc(docTitle(d))}</b><small>діяв до ${fmtD(d.to)}${d.number ? ' · ' + esc(d.number) : ''}</small></span><span class="tl-sum">${d.cost != null ? eur(d.cost) : ''}</span></button>`).join('')}${arch.length > 5 ? `<button class="link more" data-act="arch-toggle">${archOpen ? 'Згорнути' : `Показати всі (${arch.length})`}</button>` : ''}</section>` : '';
+  const archBlk = arch.length ? `<h2 class="h-pic">${hIc('other', HI.ARCH)}Архів</h2><section class="card tl arch-card">${arch.slice(0, shown('arch')).map(d => `<button class="tl-row arch-row" data-act="doc-open" data-id="${esc(d.id)}"><span class="tl-main"><b>${esc(docTitle(d))}</b><small>діяв до ${fmtD(d.to)}${d.number ? ' · ' + esc(d.number) : ''}</small></span><span class="tl-sum">${d.cost != null ? eur(d.cost) : ''}</span></button>`).join('')}${moreBtn('arch', arch.length)}</section>` : '';
   const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-tax h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.tax}</svg></span>Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>`;
   if (!gs.length) return head + hint('Додай документ — страховку, техогляд, дорожній податок чи будь-який інший. Назву вкажеш сам.', 'docs') + archBlk;
   return head + gs.map(t => { const all = t.all, d = all[0], st = docStatus(d), dl = daysTo(d.to);
@@ -1329,13 +1371,14 @@ function tireSheet(t, replace, asStored) {
   t = t || { brand: '', size: replace?.size || '', season: replace?.season || '', dot: '', date: iso(today()), km: now ?? '', cost: '' };
   sheet(`<form novalidate><h3>${replace ? 'Нові шини' + (storedMode ? ' (на зберігання)' : '') : storedMode ? 'Комплект на зберіганні' : 'Шини'}</h3>
     ${replace ? `<p class="muted small">${esc(tName(replace))} підуть в історію шин.</p>` : ''}
-    <div class="g2">${input('brand', 'Марка, модель', t.brand)}${input('size', 'Розмір', t.size, 'text', 'placeholder="205/55 R16" autocapitalize="characters" class="upper"')}</div>
+    <div class="g2">${input('brand', 'Марка, модель', t.brand)}${input('size', 'Розмір', t.size, 'text', 'placeholder="205/55 R16" autocapitalize="characters" autocomplete="off" inputmode="numeric" class="upper"')}</div>
     <div class="g2"><label>Сезон<select name="season"><option value="">—</option>${Object.entries(SEASONS).map(([v, n]) => `<option value="${v}"${t.season === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${input('dot', 'DOT (тиждень+рік)', t.dot, 'text', 'inputmode="numeric" maxlength="4" placeholder="2422"')}</div>
-    ${storedMode ? `<div class="g2">${input('place', 'Де зберігаються', t.place, 'text', 'placeholder="Гараж, шиномонтаж…"')}${input('kmUsed', 'Вже проїхав на них, км', t.kmUsed, 'number')}</div>
+    ${storedMode ? `<div class="g2">${input('place', 'Де зберігаються', t.place, 'text', 'placeholder="Гараж"')}${input('kmUsed', 'Вже проїхав на них, км', t.kmUsed, 'number')}</div>
     <div class="g2">${input('date', 'Дата купівлі', t.date || '', 'date')}${input('cost', `Вартість, ${cs()}`, t.cost, 'number')}</div>` : `<div class="g2">${input('date', 'Встановлено', t.swapDate || t.date, 'date')}${input('km', 'Пробіг при встановленні', t.mountKm ?? t.km, 'number')}</div>${t.swapDate ? input('buy', 'Дата купівлі', t.date || '', 'date') : ''}`}
     ${storedMode ? '' : input('cost', `Вартість комплекту, ${cs()}`, t.cost, 'number')}
     <small class="fs-note">DOT — останні 4 цифри на боковині шини: 2422 = 24-й тиждень 2022 року.</small>${acts(!isNew)}</form>`, el => {
     armDelete(el, async () => { await put('cars', { ...car(), tires: (car().tires || []).filter(x => x.id !== t.id) }); });
+    sizeMask(el.querySelector('input[name=size]'));
     el.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = e.target;
       if (f.dot.value && dotAge(f.dot.value) == null) return fieldErr(f.dot, '4 цифри: тиждень і рік, напр. 2422');
       const v = { ...t, id: t.id || uid(), brand: f.brand.value.trim(), size: f.size.value.trim().toUpperCase(), season: f.season.value || null, dot: f.dot.value.trim(), cost: num(f.cost.value) };
@@ -1372,10 +1415,10 @@ function expBlock(c, type, title, ic, act, hintTxt) {
   const head = `<div class="row-head"><h2 class="h-pic"><span class="tl-ic tl-${ic} h-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>${title}</h2><button class="link" data-act="${act}">+ Додати</button></div>`;
   if (!list.length) return head + hint(hintTxt, ic);
   const one = { fine: 'Штраф', parking: 'Паркінг', toll: 'Плата за дорогу' }[type], open = listOpen[type];
-  const rows = (open ? list : list.slice(0, 5)).map(x => `<button class="tl-row" data-act="exp-edit" data-id="${esc(x.id)}">
+  const rows = list.slice(0, shown('ls-' + type)).map(x => `<button class="tl-row" data-act="exp-edit" data-id="${esc(x.id)}">
       <span class="tl-ic tl-${ic}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[ic]}</svg></span>
       <span class="tl-main"><span class="tl-l1"><b>${one}</b><span class="tl-cost">${x.cost != null ? eur(x.cost) : ''}</span></span>${x.title || (type !== 'fine' && x.place) ? `<small class="tl-place${type === 'fine' ? ' clamp3' : ''}">${esc([x.title, type !== 'fine' ? x.place : ''].filter(Boolean).join(' · '))}</small>` : ''}<small>${fmtD(x.date)}</small></span></button>`).join('');
-  return head + `<section class="card tl">${rows}${list.length > 5 ? `<button class="link more" data-act="list-toggle" data-id="${type}">${open ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
+  return head + `<section class="card tl">${rows}${moreBtn('ls-' + type, list.length)}</section>`;
 }
 const finesBlock = c => expBlock(c, 'fine', 'Штрафи', 'fine', 'fine-new', 'Тут збиратимуться штрафи — дата, за що й сума. Вони потраплять і в хронологію.');
 const tollBlock = c => expBlock(c, 'toll', 'Плата за дороги', 'toll', 'toll-new', 'Записуй платні траси, мости й віньєтки — тут буде видно, скільки йде на дороги. Записи потраплять і в хронологію.');
@@ -1427,15 +1470,15 @@ function washBlock(c) {
   const head = `<div class="row-head"><h2 class="h-pic">${hIc('wash', TL_IC.wash)}Мийки</h2><button class="link" data-act="wash-new">+ Додати</button></div>`;
   if (!list.length) return head + hint('Записуй мийки — тут буде видно, коли була остання, скільки разів цього року і скільки на це пішло.', 'wash');
   const y = String(new Date().getFullYear()), yl = list.filter(w => (w.date || '').startsWith(y)), ys = yl.reduce((a, w) => a + (w.price || 0), 0);
-  const rows = (washOpen ? list : list.slice(0, 5)).map(w => `<button class="tl-row" data-act="wash-open" data-id="${esc(w.id)}">
+  const rows = list.slice(0, shown('wash')).map(w => `<button class="tl-row" data-act="wash-open" data-id="${esc(w.id)}">
       <span class="tl-ic tl-wash"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC.wash}</svg></span>
       <span class="tl-main"><span class="tl-l1"><b>Мийка</b><span class="tl-cost">${w.price != null ? eur(w.price) : ''}</span></span>${w.place ? `<small class="tl-place">${esc(w.place)}</small>` : ''}<small>${[fmtD(w.date), w.km != null ? esc(km(w.km)) : ''].filter(Boolean).join(' · ')}</small></span></button>`).join('');
   return head + `<section class="card tl wash-card">
     <dl class="kv kv-lines"><dt>Остання</dt><dd>${fmtD(list[0].date)}<small class="muted">&nbsp;· ${agoTxt(list[0].date)}</small></dd>
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
-    ${rows}${list.length > 5 ? `<button class="link more" data-act="wash-toggle">${washOpen ? 'Згорнути' : `Показати всі (${list.length})`}</button>` : ''}</section>`;
+    ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.3.9 · бета';
+const APP_VER = '0.4.0 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1480,7 +1523,6 @@ function render() {
   if (view === 'home') setTimeout(() => { maybeRemind(car()); maybeSeason(car()); }, 400);
   if (galSheetOn && !$('#modal').hidden) { const gs = $('#modal .galsheet'); if (gs) gs.innerHTML = galBlock(c); const ga = $('#modal .galacts'); if (ga) { ga.innerHTML = galActs(c); ga.hidden = !galActs(c); } }
   const q = $('#q'); if (q) q.addEventListener('input', () => { query = q.value; renderHistoryResults(); });
-  const iv = $('#intvIn'); if (iv) iv.addEventListener('change', () => setInterval_(car(), num(iv.value)));
   const w = $('#warnKm'); if (w) w.addEventListener('change', () => { D.settings.warnKm = Math.max(0, num(w.value) ?? 1000); putSettings(); toast('Збережено'); });
 }
 /* Розкладає блоки у дві колонки так, щоб їхня висота була якомога ближчою.
@@ -1532,7 +1574,8 @@ let rsT; let wasWide = matchMedia('(min-width:1000px)').matches;
 addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { const w = matchMedia('(min-width:1000px)').matches; if (w || w !== wasWide) { wasWide = w; if (!$('#modal').hidden && document.activeElement?.closest('#modal')) return; const y = scrollY; render(); scrollTo(0, y); } }, 200); });
 function markTabs() { document.querySelectorAll('.tabs button').forEach(b => { if (b.dataset.v === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
 function renderHistoryResults() { const tmp = document.createElement('div'); tmp.innerHTML = viewHistory(); $('#hres').replaceWith(tmp.querySelector('#hres')); }
-function go(v) { view = v; colMemo = null; render(); window.scrollTo(0, 0); }
+function go(v) { if (v !== view) { for (const k in pager) delete pager[k]; kmMode = 'm'; totMode = 'all'; totYear = null; }   // інший екран — списки й перемикачі в початковий стан
+  view = v; colMemo = null; render(); window.scrollTo(0, 0); }
 
 /* ---------- sheets ---------- */
 /* «Скасувати» всюди показуємо як кнопку-хрестик з обводкою */
@@ -1558,6 +1601,7 @@ function sheet(html, onMount) {
   const m = $('#modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; xify(m);
   m.hidden = false; document.body.classList.add('lock'); placeX(m);
   m.onclick = e => { if (e.target === m || e.target.closest('[data-x=cancel]')) close(); };
+  autoIcons(m.querySelector('.sheet'));
   onMount?.(m.querySelector('.sheet'));
 }
 function close() { galSheetOn = false; galOrder = null; const m = $('#modal'); m.hidden = true; m.innerHTML = ''; document.body.classList.remove('lock'); }
@@ -1856,12 +1900,39 @@ function acSuggest(inp, getList, onPick) {
   const refresh = () => inp.classList.toggle('ac-input', getList().length > 0); refresh();
   return { refresh, hide: () => { box.hidden = true; } };
 }
+const FIC = {make:'<path fill="currentColor" d="M19.75 4.838A2.03 2.03 0 0 1 21 6.642v5.435l-.033.759c-.275 3.173-2.131 5.788-4.923 7.26l-3.443 1.721c-.299.122-.5.17-.833.118l-.369-.118l-3.443-1.721c-.911-.48-1.739-1.066-2.454-1.811c-1.629-1.7-2.451-3.87-2.502-6.208V6.642c.02-.397.123-.761.352-1.091s.533-.554.898-.713l7.104-2.664l.407-.099c.348-.042.56-.001.885.099ZM5.005 6.696L5 6.744v5.29c.053 2.461 1.216 4.685 3.338 5.987l.551.305L12 19.882l3.111-1.556l.551-.305c2.122-1.302 3.285-3.526 3.338-5.987v-5.29l-.005-.048l-.043-.021l-6.896-2.586c-.136-.018.024-.018-.112 0L5.048 6.675Z"/>',model:'<path fill="currentColor" d="m16.975 13.064l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm-9 0l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077ZM19.83 8.423c.367-.153.825-.449 1.239-.421c.754.052 1.183.929.761 1.556c-.239.355-.73.502-1.104.658l.975 1.949c.187.414.281.814.299 1.268v2.607c-.035.858-.369 1.648-1.027 2.212l.027.168v1.16c-.027.331-.075.533-.28.813c-.72.985-2.274.742-2.656-.418C17.969 19.689 18 19.28 18 19H6c0 .28.031.689-.064.975c-.382 1.16-1.936 1.403-2.656.418c-.205-.28-.253-.482-.28-.813v-1.16l.027-.168c-.658-.564-.992-1.354-1.027-2.212v-2.607a3.3 3.3 0 0 1 .299-1.268l.975-1.949c-.374-.156-.865-.303-1.104-.658c-.422-.627.007-1.504.761-1.556c.414-.028.872.268 1.239.421l1.401-2.801c.381-.692.966-1.224 1.724-1.474c.337-.111.552-.134.901-.148h7.608c.349.014.564.037.901.148c.758.25 1.343.782 1.724 1.474ZM5.166 10.904L4.123 12.99c-.08.176-.116.328-.123.521v2.449c.025.622.418 1.015 1.04 1.04h13.92c.622-.025 1.015-.418 1.04-1.04v-2.449a1.3 1.3 0 0 0-.123-.521l-1.043-2.086c-4.669 1.435-8.999 1.435-13.668 0m.907-1.814c4.002 1.193 7.852 1.193 11.854 0l-1.251-2.501A1.07 1.07 0 0 0 15.724 6H8.276a1.07 1.07 0 0 0-.952.589Z"/>',engine:'<path fill="currentColor" d="M10.234 14H9l-.261-.035c-.662-.178-.892-.905-.596-1.479l1.5-2.5c.113-.164.195-.263.372-.36a1.004 1.004 0 0 1 1.455.631c.068.27.012.516-.113.757l-.591.986H12l.261.035c.662.178.892.905.596 1.479l-1.5 2.5c-.113.164-.195.263-.372.36a1.004 1.004 0 0 1-1.455-.631c-.068-.27-.012-.516.113-.757ZM11 6h2.764c.314.012.608.081.894.211l3.236 1.618c.426.233.768.578.954 1.031c.099.243.143.497.152.758V12h1c0-.352-.096-1.102.134-1.5c.436-.755 1.606-.601 1.832.241L22 11v4c-.013.198-.033.325-.134.5c-.436.755-1.606.601-1.832-.241L20 15v-1h-1c0 1.206.218 2.276-.8 3.1l-3.333 2.5a2.2 2.2 0 0 1-1.2.4H5c-.494-.018-.961-.18-1.333-.513c-.428-.384-.646-.918-.667-1.487V8c.042-1.135.865-1.958 2-2h4V5H8l-.259-.034C6.899 4.74 6.745 3.57 7.5 3.134c.175-.101.302-.121.5-.134h4l.259.034c.842.226.996 1.396.241 1.832c-.398.23-1.148.134-1.5.134ZM5.006 8.006v9.988l.051.006h8.556c.135-.029-.029.025.097-.032l3.243-2.433l.041-.038V9.622l-.044-.029l-3.134-1.567l-.11-.026H5.057Z"/>',fuel:'<path fill="currentColor" d="M11.382 2.214L12 3zc.474-.278.762-.278 1.236 0L12 3l.618-.786c2.897 2.339 6.147 6.01 7.095 9.652C21.044 16.979 17.338 22 12 22s-9.044-5.021-7.713-10.134c.948-3.642 4.198-7.313 7.095-9.652M12 4.308C9.625 6.39 6.816 9.536 6.144 12.696C5.347 16.45 8.136 20 12 20s6.653-3.55 5.856-7.304C17.184 9.536 14.375 6.39 12 4.308m.618-.522"/>',el:'<path fill="currentColor" d="M9.711 15H4c-.872-.055-1.284-.935-.768-1.64l10-12c.691-.73 1.801-.263 1.763.742L14.289 9H20c.872.055 1.284.935.768 1.64l-10 12c-.691.73-1.801.263-1.763-.742Zm1.617 3.844L17.865 11h-4.683c-.612-.043-1.015-.488-.995-1.102l.485-4.742L6.135 13h4.683c.612.043 1.015.488.995 1.102Z"/>',year:'<path fill="currentColor" d="M7 5V4a1.04 1.04 0 0 1 .22-.625c.51-.637 1.568-.401 1.754.396L9 4v1h6V4a1.04 1.04 0 0 1 .22-.625c.51-.637 1.568-.401 1.754.396L17 4v1h2c.641.026 1.229.293 1.614.819c.257.351.369.751.386 1.181v12c-.046 1.146-.854 1.954-2 2H5c-.535-.022-1.03-.202-1.414-.586S3.022 19.535 3 19V7c.022-.535.202-1.03.586-1.414S4.465 5.022 5 5Zm12 7H5v7h14ZM5 10h14V7H5Z"/>',plate:'<path fill="currentColor" d="M9.994 14.006H7.006c-.009.244.025.511-.04.753c-.226.842-1.396.996-1.832.241c-.178-.308-.153-.723-.134-1.057c.034-.593.275-1.131.745-1.508c.352-.282.753-.409 1.198-.435h3.114c.326.019.524.051.825.198c.535.262.937.763 1.072 1.344c.086.368.113 1.11-.088 1.458c-.436.755-1.606.601-1.832-.241c-.065-.242-.031-.509-.04-.753m8.265-.972c.842.226.996 1.396.241 1.832c-.175.101-.302.121-.5.134h-4c-.451-.03-.844-.288-.966-.741c-.176-.656.327-1.217.966-1.259h4Zm-2-3c.842.226.996 1.396.241 1.832c-.175.101-.302.121-.5.134h-2c-.36-.024-.68-.178-.866-.5a1 1 0 0 1-.1-.759c.122-.453.515-.711.966-.741h2Zm-7.284-1.97l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm11.483-4.018c.9.21 1.49.995 1.542 1.897v12.114c-.034.593-.275 1.131-.745 1.508c-.352.282-.753.409-1.198.435H3.943c-.593-.034-1.131-.275-1.508-.745c-.282-.352-.409-.753-.435-1.198V5.943c.063-1.1.843-1.88 1.943-1.943h16.114ZM4.006 6.006v11.988h15.988V6.006Z"/>',vin:'<path fill="currentColor" d="M17.034 8.741c.262-.978 1.67-.978 1.932 0L19 9v6c-.03.451-.288.844-.741.966c-.656.176-1.217-.327-1.259-.966V9Zm-3 0c.262-.978 1.67-.978 1.932 0L16 9v6c-.03.451-.288.844-.741.966c-.656.176-1.217-.327-1.259-.966V9ZM11 9c.03-.227.016-.296.134-.5c.132-.228.353-.398.607-.466c.656-.176 1.217.327 1.259.966v6c-.013.198-.033.325-.134.5c-.378.655-1.354.655-1.732 0c-.118-.204-.104-.273-.134-.5c-.03.227-.016.296-.134.5c-.378.655-1.354.655-1.732 0c-.101-.175-.121-.302-.134-.5V9c.05-.755.802-1.269 1.5-.866c.152.088.278.214.366.366c.118.204.104.273.134.5m-5.966-.259c.262-.978 1.67-.978 1.932 0L7 9v6c-.03.451-.288.844-.741.966c-.656.176-1.217-.327-1.259-.966V9ZM22 17.057c-.063 1.1-.843 1.88-1.943 1.943H3.943c-.326-.019-.524-.051-.825-.198c-.683-.334-1.075-1-1.118-1.745V6.943c.019-.326.051-.524.198-.825c.334-.683 1-1.075 1.745-1.118h16.114c1.1.063 1.88.843 1.943 1.943ZM4.006 7.006v9.988h15.988V7.006Z"/>',buyKm:'<path fill="currentColor" d="M18.809 19.325a10 10 0 0 1-3.791 2.212a10.1 10.1 0 0 1-5.31.2a10 10 0 0 1-3.963-1.934C.995 15.992.739 8.815 5.192 4.675C10.036.17 17.855 1.558 20.884 7.404a10 10 0 0 1 1.084 3.777a10.1 10.1 0 0 1-.683 4.54a10.05 10.05 0 0 1-2.476 3.604M4.068 11c.525 0 1.215-.131 1.639.293c.535.534.282 1.477-.448 1.673c-.277.074-1.181.034-1.191.034a7.93 7.93 0 0 0 2.072 4.446c3.648 3.922 10.063 3.21 12.768-1.409c.544-.929.9-1.967 1.024-3.037c-.01 0-.914.04-1.191-.034c-.73-.196-.983-1.139-.448-1.673c.424-.424 1.113-.293 1.638-.293a7.8 7.8 0 0 0-1.616-3.901l-3.61 3.61c.179.423.298.825.298 1.291c0 1.844-1.669 3.26-3.488 2.964A3.004 3.004 0 0 1 8.997 12c0-1.636 1.367-3.003 3.003-3.003c.466 0 .868.119 1.291.298l3.61-3.61A7.8 7.8 0 0 0 13 4.069c0 .525.131 1.214-.293 1.638c-.534.535-1.477.282-1.673-.448C10.96 4.982 11 4.078 11 4.068c-1.441.167-2.747.755-3.903 1.615c.372.371.953.767.953 1.367c0 .756-.845 1.244-1.5.866c-.248-.143-.86-.812-.867-.819C4.823 8.253 4.235 9.559 4.068 11m7.768.016c-1.286.211-.967 2.18.328 1.968c1.286-.211.967-2.18-.328-1.968"/>',oilKm:'<path fill="currentColor" d="M8.034 11.741c.226-.842 1.396-.996 1.832-.241c.101.175.121.302.134.5v5c-.03.451-.288.844-.741.966c-.656.176-1.217-.327-1.259-.966v-5ZM10 5c0-.368-.04-.923.033-1.344C10.201 2.689 11.04 2.035 12 2h3c.569.021 1.103.239 1.487.667c.6.67.513 1.49.513 2.333c1.724.104 2.947 1.237 3 3v11c-.015.505-.122 1.003-.374 1.446C19.08 21.411 18.1 21.967 17 22H7a3.4 3.4 0 0 1-.871-.131C4.851 21.5 4.039 20.297 4 19v-8.333c.02-.663.218-1.258.6-1.8l2-2.667C7.583 4.966 8.54 5 10 5M8.845 7.015c-.28.045-.493.201-.668.416l-1.953 2.603a1.2 1.2 0 0 0-.224.673v8.253c.011.283.09.54.295.745s.462.284.745.295h9.92c.23-.009.44-.057.628-.195c.28-.204.398-.509.412-.845V8.04c-.025-.622-.418-1.015-1.04-1.04H9.039Zm3.161-3.009L12 5h3l-.006-.994Z"/>',tankL:'<path fill="currentColor" d="M19 12c-.285-.023-.36-.012-.632-.102c-1.034-.343-1.609-1.497-1.266-2.53c.081-.244.155-.344.293-.559l-1.102-1.102c-.133-.152-.209-.256-.26-.453A1.01 1.01 0 0 1 17 6c.278 0 .502.114.707.293l3 3l.125.152c.113.17.158.354.168.555v6.5c-.018.489-.134.947-.403 1.361c-1.063 1.637-3.541 1.463-4.365-.307A2.7 2.7 0 0 1 16 16.5V14h-1v5c1.394.161 1.28 1.927 0 2H3c-1.28-.073-1.394-1.839 0-2V5c.013-.325.072-.628.223-.919C3.574 3.403 4.252 3.03 5 3h8c1.146.046 1.954.854 2 2v7c.093 0 .998-.027 1.324.026c.411.067.796.266 1.09.56c.384.384.564.879.586 1.414v2.5l.025.158c.183.545.93.399.975-.158ZM5 13v6h8v-6Zm0-2h8V5H5Z"/>'};
+const FIC2 = {diam:'<path fill="currentColor" d="M11.211 20.966c-4.041-.354-7.383-3.42-8.078-7.417a9 9 0 0 1-.009-3.047c.08-.474.139-1.051.584-1.34a1.01 1.01 0 0 1 1.496.529c.125.384-.043.766-.106 1.143a7.02 7.02 0 0 0 1.523 5.645a7.04 7.04 0 0 0 4.764 2.493q.595.052 1.19.004l.591-.074c.48-.081.931-.284 1.379.007c.634.412.582 1.387-.091 1.729c-.221.113-.864.223-.956.238a9 9 0 0 1-2.287.09m4.117-4.224l-8.07-8.069c-.474.14-.896.226-1.393.129c-1.958-.38-2.702-2.821-1.293-4.23c1.408-1.409 3.85-.664 4.23 1.293c.096.497.011.919-.13 1.393l8.07 8.07c.474-.141.896-.226 1.393-.13c1.958.38 2.702 2.822 1.293 4.23c-1.408 1.409-3.85.665-4.23-1.293c-.096-.497-.011-.919.13-1.393m2.234.429c-.645.176-.436 1.095.19.972c.66-.129.41-1.136-.19-.972M6.248 5.857c-.645.176-.435 1.095.19.973c.66-.13.41-1.137-.19-.973m5.777-2.858c4.342.012 8.098 3.172 8.842 7.453a9 9 0 0 1 .009 3.046c-.08.475-.139 1.052-.584 1.341a1.01 1.01 0 0 1-1.496-.53c-.125-.384.042-.766.106-1.143a7.02 7.02 0 0 0-1.523-5.645a7.05 7.05 0 0 0-5.359-2.52a7 7 0 0 0-1.186.097c-.377.063-.759.231-1.143.106c-.719-.234-.922-1.189-.36-1.695c.299-.269.813-.325 1.171-.385a9 9 0 0 1 1.523-.125"/>',coin:'<path fill="currentColor" d="M2 10h1l-.995-.095c.041-.436.021-.511.188-.947c.611-1.591 2.417-2.525 3.93-3.052c3.516-1.227 8.238-1.227 11.754 0c1.513.527 3.319 1.461 3.93 3.052c.167.436.147.511.188.947L21 10h1v4.048a3.25 3.25 0 0 1-.719 1.898c-.976 1.241-2.571 1.92-4.043 2.353c-3.671 1.08-8.801.998-12.289-.686c-.834-.403-1.651-.931-2.23-1.667A3.25 3.25 0 0 1 2 14.048Zm2 3.078c0 .307-.071.885.067 1.245c.411 1.071 2.27 1.766 3.259 2.057c2.868.844 6.48.844 9.348 0c.989-.291 2.848-.986 3.259-2.057c.138-.36.067-.938.067-1.245c-4.189 2.583-11.811 2.583-16 0m7.261-6.064a17 17 0 0 0-3.353.45c-1.4.343-5.538 1.761-3.169 3.683c.329.267.7.48 1.08.664c.484.234.992.417 1.507.569c2.868.844 6.48.844 9.348 0c.989-.291 2.848-.986 3.259-2.057c.375-.978-1.068-1.803-1.752-2.134c-2.082-1.005-4.638-1.261-6.92-1.175"/>',wallet:'<path fill="currentColor" d="M15.771 12.974c-1.28-.299-.816-2.245.46-1.948c1.28.299.816 2.245-.46 1.948M21 15.727V18c-.026.641-.293 1.229-.819 1.614c-.351.257-.751.369-1.181.386H5c-.969-.039-1.814-.692-1.974-1.676L3 18V6c.022-.535.202-1.03.586-1.414S4.465 4.022 5 4h14c.535.022 1.03.202 1.414.586S20.978 5.465 21 6v2.273c.626.389.97.99 1 1.727v4c-.03.737-.374 1.338-1 1.727M20 14v-4h-5l-.324.026c-1.884.306-2.288 2.875-.595 3.751c.291.151.594.21.919.223Zm-1-6V6H5v12h14v-2h-4c-.766-.022-1.493-.209-2.144-.623c-2.788-1.773-2.318-6.03.795-7.144c.439-.157.884-.22 1.349-.233Z"/>',drop:'<path fill="currentColor" d="M11.382 2.214L12 3zc.474-.278.762-.278 1.236 0L12 3l.618-.786c2.897 2.339 6.147 6.01 7.095 9.652C21.044 16.979 17.338 22 12 22s-9.044-5.021-7.713-10.134c.948-3.642 4.198-7.313 7.095-9.652M12 4.308C9.625 6.39 6.816 9.536 6.144 12.696C5.347 16.45 8.136 20 12 20s6.653-3.55 5.856-7.304C17.184 9.536 14.375 6.39 12 4.308m.618-.522"/>',gas:'<path fill="currentColor" d="M19 12c-.285-.023-.36-.012-.632-.102c-1.034-.343-1.609-1.497-1.266-2.53c.081-.244.155-.344.293-.559l-1.102-1.102c-.133-.152-.209-.256-.26-.453A1.01 1.01 0 0 1 17 6c.278 0 .502.114.707.293l3 3l.125.152c.113.17.158.354.168.555v6.5c-.018.489-.134.947-.403 1.361c-1.063 1.637-3.541 1.463-4.365-.307A2.7 2.7 0 0 1 16 16.5V14h-1v5c1.394.161 1.28 1.927 0 2H3c-1.28-.073-1.394-1.839 0-2V5c.013-.325.072-.628.223-.919C3.574 3.403 4.252 3.03 5 3h8c1.146.046 1.954.854 2 2v7c.093 0 .998-.027 1.324.026c.411.067.796.266 1.09.56c.384.384.564.879.586 1.414v2.5l.025.158c.183.545.93.399.975-.158ZM5 13v6h8v-6Zm0-2h8V5H5Z"/>',odo:'<path fill="currentColor" d="M18.809 19.325a10 10 0 0 1-3.791 2.212a10.1 10.1 0 0 1-5.31.2a10 10 0 0 1-3.963-1.934C.995 15.992.739 8.815 5.192 4.675C10.036.17 17.855 1.558 20.884 7.404a10 10 0 0 1 1.084 3.777a10.1 10.1 0 0 1-.683 4.54a10.05 10.05 0 0 1-2.476 3.604M4.068 11c.525 0 1.215-.131 1.639.293c.535.534.282 1.477-.448 1.673c-.277.074-1.181.034-1.191.034a7.93 7.93 0 0 0 2.072 4.446c3.648 3.922 10.063 3.21 12.768-1.409c.544-.929.9-1.967 1.024-3.037c-.01 0-.914.04-1.191-.034c-.73-.196-.983-1.139-.448-1.673c.424-.424 1.113-.293 1.638-.293a7.8 7.8 0 0 0-1.616-3.901l-3.61 3.61c.179.423.298.825.298 1.291c0 1.844-1.669 3.26-3.488 2.964A3.004 3.004 0 0 1 8.997 12c0-1.636 1.367-3.003 3.003-3.003c.466 0 .868.119 1.291.298l3.61-3.61A7.8 7.8 0 0 0 13 4.069c0 .525.131 1.214-.293 1.638c-.534.535-1.477.282-1.673-.448C10.96 4.982 11 4.078 11 4.068c-1.441.167-2.747.755-3.903 1.615c.372.371.953.767.953 1.367c0 .756-.845 1.244-1.5.866c-.248-.143-.86-.812-.867-.819C4.823 8.253 4.235 9.559 4.068 11m7.768.016c-1.286.211-.967 2.18.328 1.968c1.286-.211.967-2.18-.328-1.968"/>',time:'<path fill="currentColor" d="m13 11.586l2.707 2.707c.359.409.404 1.01 0 1.414s-1.005.359-1.414 0l-3-3l-.159-.207c-.101-.175-.121-.302-.134-.5V7c.03-.451.288-.844.741-.966c.656-.176 1.217.327 1.259.966Zm-1.742 10.386c-1.75-.119-3.446-.731-4.895-1.712C1.054 16.668.538 9.075 5.166 4.701a9.8 9.8 0 0 1 3.148-1.999a10.2 10.2 0 0 1 4.428-.674c1.75.119 3.446.731 4.895 1.712c5.309 3.592 5.825 11.185 1.197 15.559a9.8 9.8 0 0 1-3.148 1.999a10.2 10.2 0 0 1-4.428.674m.116-17.947a8 8 0 0 0-4.377 1.733C2.03 9.744 3.51 17.709 9.585 19.629a8 8 0 0 0 7.418-1.387c4.967-3.985 3.487-11.951-2.588-13.871a8.1 8.1 0 0 0-3.041-.346"/>',pin:'<path fill="currentColor" d="M5.041 18.5c.784.757 2.469 1.079 3.504 1.244c2.655.421 5.978.384 8.575-.36c.643-.184 1.347-.409 1.839-.884c-.713-.686-2.06-.977-2.998-1.155c-.149-.029-.657-.083-.879-.185c-.686-.315-.777-1.288-.16-1.724c.428-.303.944-.146 1.413-.056l.65.136c1.321.307 3.497.973 3.944 2.447l.083.536l-.081.531c-.144.479-.483.869-.866 1.174c-.846.674-1.957 1.013-2.992 1.26c-3.096.738-7.05.738-10.146 0c-1.317-.315-3.416-.957-3.858-2.434l-.081-.531l.083-.536c.447-1.475 2.623-2.14 3.944-2.447l.65-.136c.562-.107 1.183-.275 1.605.233a1.01 1.01 0 0 1-.352 1.547c-.222.102-.73.156-.879.185c-.938.178-2.285.469-2.998 1.155M11 11.895c-.956-.176-1.851-.673-2.537-1.358C5.324 7.398 7.565 1.998 12 1.998c.946 0 1.883.272 2.682.78c2.878 1.83 3.107 5.989.447 8.124a4.84 4.84 0 0 1-2.129.993V17c-.036.543-.428 1-1 1s-.964-.457-1-1Zm.649-7.873a3 3 0 0 0-1.524.638c-2.339 1.876-.751 5.663 2.226 5.318a3 3 0 0 0 1.524-.638c2.339-1.876.751-5.663-2.226-5.318"/>',tool:'<path fill="currentColor" d="M11.468 16.071c-.747.201-1.489.338-2.267.308c-3.07-.119-5.804-2.201-6.567-5.213c-.347-1.369-.307-2.841.188-4.171c.222-.596.471-1.24 1.233-1.183c.265.02.474.141.662.32l3.452 3.75l1.446-.287l.289-1.449l-3.751-3.449c-.18-.188-.301-.397-.32-.661c-.058-.763.586-1.012 1.182-1.234c1.33-.495 2.802-.535 4.171-.188c3.012.763 5.094 3.497 5.213 6.567c.03.778-.107 1.52-.308 2.267l4.396 3.719c.586.527 1.04 1.193 1.22 1.969a3.77 3.77 0 0 1-4.008 4.643a3.6 3.6 0 0 1-1.701-.597a4.4 4.4 0 0 1-.811-.715ZM8.81 4.423l2.862 2.631c.134.141.213.239.274.426c.061.188.056.314.03.506l-.53 2.655a1.04 1.04 0 0 1-.786.785l-2.652.527c-.192.026-.318.031-.505-.03s-.285-.139-.425-.273L4.443 8.788c-.042.477-.051.936.028 1.411c.386 2.344 2.451 4.131 4.825 4.181a5 5 0 0 0 1.582-.22c.538-.166.961-.457 1.487-.078l.179.165l4.145 4.898c.704.77 1.84.907 2.611.135c.772-.771.635-1.907-.135-2.611l-4.898-4.145l-.165-.179c-.379-.526-.088-.949.078-1.487a5 5 0 0 0 .22-1.582c-.05-2.374-1.837-4.439-4.181-4.825c-.474-.078-.933-.07-1.409-.028"/>',bill:'<path fill="currentColor" d="M8.741 13.966c-.842-.226-.996-1.396-.241-1.832c.175-.101.302-.121.5-.134h3c.451.03.844.288.966.741c.176.656-.327 1.217-.966 1.259H9Zm0-4c-.978-.262-.978-1.67 0-1.932L9 8h6c.451.03.844.288.966.741c.176.656-.327 1.217-.966 1.259H9ZM12 20.317c-2.63 2.254-2.037 2.254-4.667 0l-1.682 1.442c-.421.317-.997.329-1.376-.07c-.185-.195-.258-.427-.275-.689V5c.045-1.481 1.081-2.787 2.595-2.971L7 2h10c1.1.033 2.08.589 2.626 1.554c.252.443.359.941.374 1.446v16c-.022.348-.166.659-.471.848c-.384.24-.831.174-1.18-.089l-1.682-1.442c-2.63 2.254-2.037 2.254-4.667 0m-6-1.491c.287-.246.542-.545.878-.716c.374-.191.783-.115 1.106.131l1.683 1.442c2.63-2.254 2.036-2.254 4.666 0l1.683-1.442c.324-.246.732-.322 1.106-.131c.336.171.591.47.878.716V5.04c-.009-.23-.057-.44-.195-.628c-.204-.28-.509-.398-.845-.412H7.04c-.389.016-.741.184-.926.542A1.14 1.14 0 0 0 6 5.04Z"/>',hash:'<path fill="currentColor" d="m16.258 10l-.5 4H19.5c.543.036 1 .428 1 1s-.457.964-1 1h-3.992l-.516 4.124c-.102.535-.549.939-1.116.868s-.9-.572-.868-1.116L13.492 16H9.508l-.516 4.124c-.102.535-.549.939-1.116.868s-.9-.572-.868-1.116L7.492 16H4.5c-.198-.013-.325-.033-.5-.134a1 1 0 0 1-.466-.607c-.176-.656.327-1.217.966-1.259h3.242l.5-4H5c-.198-.013-.325-.033-.5-.134a1 1 0 0 1-.466-.607C3.858 8.603 4.361 8.042 5 8h3.492l.516-4.124c.102-.535.549-.939 1.116-.868s.9.572.868 1.116L10.508 8h3.984l.516-4.124c.102-.535.549-.939 1.116-.868s.9.572.868 1.116L16.508 8H20c.198.013.325.033.5.134c.228.132.398.353.466.607c.176.656-.327 1.217-.966 1.259Zm-6 0l-.5 4h3.984l.5-4Z"/>',bld:'<path fill="currentColor" d="M4 19V6.36a1.6 1.6 0 0 1 .203-.745c.181-.324.479-.548.823-.678l8-2.666c.867-.252 1.759.248 1.945 1.145l.029.278V9.18l3.794.759c.705.17 1.177.746 1.206 1.471V19h1c.271.018.511.096.707.293c.655.655.162 1.65-.707 1.707H3c-.869-.057-1.362-1.052-.707-1.707c.196-.197.436-.275.707-.293ZM6 6.721V19h7V4.387ZM15 19h3v-7.18l-3-.6Z"/>',pen:'<path fill="currentColor" d="M5.006 5.006v13.988h13.988l.006-.051V11c.042-.639.603-1.142 1.259-.966c.453.122.711.515.741.966v8.057c-.043.745-.435 1.411-1.118 1.745c-.301.147-.499.179-.825.198H4.943c-.593-.034-1.131-.275-1.508-.745c-.282-.352-.409-.753-.435-1.198V4.943c.019-.326.051-.524.198-.825c.334-.683 1-1.075 1.745-1.118H13c.451.03.844.288.966.741c.176.656-.327 1.217-.966 1.259H5.057Zm15.253-1.972c.778.209.947 1.104.448 1.673l-10 10c-.409.359-1.01.404-1.414 0s-.359-1.005 0-1.414l10-10c.271-.238.607-.355.966-.259"/>',note:'<path fill="currentColor" d="M9.771 13.974c-.895-.209-1.035-1.47-.211-1.872A1 1 0 0 1 10 12h2c.383.022.725.206.898.56c.339.693-.169 1.398-.898 1.44h-2Zm0-4c-.895-.209-1.035-1.47-.211-1.872A1 1 0 0 1 10 8h4c.46.026.865.305.974.771c.15.645-.344 1.193-.974 1.229h-4ZM10 22v.01H8c-.308-.01-.5-.026-.798-.107C5.866 21.536 5.046 20.366 5 19.01V9H3.25c-.336-.017-.642-.124-.884-.366S2.017 8.086 2 7.75V6c.046-1.356.866-2.526 2.202-2.893c.347-.095.44-.083.798-.107v2c-1.167.134-1 1.065-1 2h1V3h11c1.708.057 2.943 1.292 3 3v10c.49 0 1.019-.077 1.449.213c.355.24.53.619.551 1.037V19c-.036 1.066-.551 2.043-1.486 2.59c-.468.274-.976.392-1.514.41Zm1-4c0 .695.048 1.341-.181 2H18c1.171-.067 1-1.145 1-2Zm6-2V6c-.033-.568-.432-.967-1-1H7v14.01c.038.667.565 1.108 1.229.954A1 1 0 0 0 9 18.99v-1.74c.025-.502.288-.951.763-1.152c.177-.074.296-.088.487-.098Z"/>',tag:'<path fill="currentColor" d="M10.2 6.534c.691.18 1.302.609 1.709 1.196c1.576 2.271-.56 5.315-3.232 4.615a3 3 0 0 1-1.709-1.196c-1.576-2.271.56-5.315 3.232-4.615m-.847 1.913c-1.303.111-1.132 2.096.171 1.985s1.132-2.096-.171-1.985m2.229-6.198c.509.136.932.398 1.317.751l7.886 7.885c1.13 1.236 1.13 2.944 0 4.18l-5.72 5.72c-.517.473-1.128.779-1.834.84c-.884.075-1.699-.249-2.346-.84L3 12.899c-.26-.284-.408-.472-.573-.826c-.221-.478-.291-.971-.267-1.492l.479-5.268c.19-1.453 1.221-2.484 2.674-2.674l5.268-.479c.384-.018.624-.011 1.001.089m-.908 1.911l-5.102.464a1.1 1.1 0 0 0-.341.083c-.364.156-.557.486-.607.865l-.464 5.102a1.14 1.14 0 0 0 .088.554c.062.133.128.209.228.319l7.76 7.76c.233.213.502.345.824.318c.26-.023.465-.145.654-.318l5.593-5.593c.426-.466.426-1.012 0-1.478l-7.76-7.76a1.12 1.12 0 0 0-.873-.316"/>',tyre:'<path fill="currentColor" d="M14.497 15.937c-2.662-.774-2.662-7.1 0-7.874L15 7.989c.499 0 .952.219 1.313.551c1.396 1.286 1.45 4.197.737 5.829c-.365.835-1.062 1.642-2.05 1.642ZM15 13.929c.679-.953.679-2.905 0-3.858c-.679.953-.679 2.905 0 3.858m-4.259 8.609c-1.442-.103-2.99-.522-4.155-1.41c-4.776-3.64-4.776-14.616 0-18.256c1.663-1.267 4.002-1.559 6.024-1.389a18 18 0 0 1 2.271.347c1 .213 1.974.518 2.786 1.17c4.44 3.564 4.44 14.436 0 18c-1.025.823-2.327 1.108-3.593 1.326c-1.098.19-2.219.292-3.333.212m1.108-19.096c-1.274-.012-2.626.139-3.741.812c-.774.467-1.347 1.23-1.779 2.009c-1.293 2.334-1.57 5.325-1.161 7.927c.294 1.875 1.059 4.146 2.632 5.345c1.12.854 2.69 1.036 4.049 1.023a9 9 0 0 1-1.096-1.425c-2.347-3.892-2.347-10.374 0-14.266a9 9 0 0 1 1.096-1.425m2.871.582c-1.332.204-2.253 1.709-2.74 2.828c-1.265 2.901-1.303 6.8-.215 9.759c.483 1.315 1.583 3.386 3.235 3.386c1.471 0 2.508-1.675 3.02-2.849c1.265-2.901 1.303-6.8.215-9.759c-.503-1.368-1.727-3.638-3.515-3.365"/>',cal:'<path fill="currentColor" d="M7 5V4a1.04 1.04 0 0 1 .22-.625c.51-.637 1.568-.401 1.754.396L9 4v1h6V4a1.04 1.04 0 0 1 .22-.625c.51-.637 1.568-.401 1.754.396L17 4v1h2c.641.026 1.229.293 1.614.819c.257.351.369.751.386 1.181v12c-.046 1.146-.854 1.954-2 2H5c-.535-.022-1.03-.202-1.414-.586S3.022 19.535 3 19V7c.022-.535.202-1.03.586-1.414S4.465 5.022 5 5Zm12 7H5v7h14ZM5 10h14V7H5Z"/>',sun:'<path fill="currentColor" d="M11.034 19.741c.196-.73 1.139-.983 1.673-.448c.197.196.275.436.293.707v1c-.018.271-.096.511-.293.707c-.25.25-.624.351-.966.259c-.453-.122-.711-.515-.741-.966v-1Zm5.757-1.584c-.378-.654.11-1.5.866-1.5c.278 0 .503.114.707.293l.707.707c.179.204.293.43.293.707c0 .354-.193.689-.5.866c-.407.235-.868.139-1.207-.159l-.707-.707ZM6.602 16.691c.255.068.475.237.607.466c.235.406.139.867-.159 1.207l-.707.707c-.339.298-.8.394-1.207.159a1 1 0 0 1-.466-.607c-.096-.36.021-.695.259-.966l.707-.707c.271-.238.607-.356.966-.259m4.786 1.279a6.02 6.02 0 0 1-5.119-4.186C4.997 9.691 8.354 5.598 12.612 6.03a6.02 6.02 0 0 1 5.119 4.186c1.272 4.093-2.085 8.186-6.343 7.754m.202-9.948a4 4 0 0 0-2.133.892c-3.04 2.508-.966 7.461 2.953 7.064a4 4 0 0 0 2.133-.892c3.04-2.508.966-7.461-2.953-7.064m-8.849 4.944c-.73-.196-.983-1.139-.448-1.673c.196-.197.436-.275.707-.293h1c.271.018.511.096.707.293c.25.25.351.624.259.966c-.122.453-.515.711-.966.741H3Zm17 0c-.73-.196-.983-1.139-.448-1.673c.196-.197.436-.275.707-.293h1c.271.018.511.096.707.293c.25.25.351.624.259.966c-.122.453-.515.711-.966.741h-1ZM4.77 6.136c-.378-.654.11-1.5.866-1.5c.278 0 .503.114.707.293l.707.707c.179.204.293.429.293.707c0 .354-.193.689-.5.866c-.406.235-.867.139-1.207-.159l-.707-.707ZM18.623 4.67c.254.068.475.237.607.466c.235.406.139.867-.159 1.207l-.707.707c-.34.298-.8.394-1.207.159a1 1 0 0 1-.466-.607c-.096-.36.021-.695.259-.966l.707-.707c.271-.238.606-.355.966-.259m-7.589-1.929c.196-.73 1.139-.983 1.673-.448c.197.196.275.436.293.707v1c-.018.271-.096.511-.293.707c-.25.25-.624.351-.966.259c-.453-.122-.711-.515-.741-.966V3Z"/>',snow:'<path fill="currentColor" d="m17.414 13l2.293 2.293c.131.149.207.254.259.448c.068.255.032.531-.1.759c-.34.588-1.092.629-1.573.207L14.586 13H13v1.586l3.707 3.707c.499.569.33 1.464-.448 1.673a1 1 0 0 1-.518 0c-.194-.052-.299-.128-.448-.259L13 17.414V21c-.013.198-.033.325-.134.5a1 1 0 0 1-.607.466c-.656.176-1.217-.327-1.259-.966v-3.586l-2.293 2.293c-.149.131-.254.207-.448.259a1 1 0 0 1-.759-.1c-.588-.34-.629-1.092-.207-1.573L11 14.586V13H9.414l-3.707 3.707c-.569.499-1.464.33-1.673-.448a1 1 0 0 1 0-.518c.052-.194.128-.299.259-.448L6.586 13H3c-.755-.05-1.269-.802-.866-1.5c.088-.152.214-.278.366-.366c.175-.101.302-.121.5-.134h3.586L4.293 8.707c-.131-.149-.207-.254-.259-.448a1 1 0 0 1 .1-.759c.34-.588 1.092-.629 1.573-.207L9.414 11H11V9.414L7.293 5.707c-.499-.569-.33-1.464.448-1.673a1 1 0 0 1 .518 0c.194.052.299.128.448.259L11 6.586V3c.05-.755.802-1.269 1.5-.866c.152.088.278.214.366.366c.101.175.121.302.134.5v3.586l2.293-2.293c.149-.131.254-.207.448-.259c.255-.068.531-.032.759.1c.588.34.629 1.092.207 1.573L13 9.414V11h1.586l3.707-3.707c.569-.499 1.464-.33 1.673.448c.045.17.045.348 0 .518c-.052.194-.128.299-.259.448L17.414 11H21c.198.013.325.033.5.134c.228.132.398.353.466.607c.176.656-.327 1.217-.966 1.259Z"/>',sunsnow:'<path fill="currentColor" d="M5.012 12.256c-.174-3.383 2.463-6.079 5.787-6.247c.552-.869 1.205-1.591 2.086-2.137c.918-.569 1.986-.85 3.06-.871a6 6 0 0 1 2.872.702c3.457 1.811 4.228 6.487 1.603 9.347c.39.767.594 1.641.579 2.504c-.056 3.078-2.451 5.378-5.499 5.446h-9c-.758-.019-1.502-.183-2.168-.557c-3.392-1.907-2.988-6.872.68-8.187m10.314-.422c-.356-.252-.383-.617-.501-1.005a4 4 0 0 0-.301-.721A4.03 4.03 0 0 0 11 8.001c-1.873 0-3.542 1.355-3.917 3.192a4 4 0 0 0-.06 1.223c.044.431.17.804-.105 1.188c-.259.361-.612.372-1.007.468a2.4 2.4 0 0 0-.565.212c-1.213.632-1.697 2.181-1.052 3.39c.449.842 1.302 1.297 2.237 1.326h8.942c.512-.014 1.003-.099 1.472-.312c2.019-.916 2.689-3.495 1.363-5.276a3.52 3.52 0 0 0-2.117-1.342c-.308-.062-.599-.048-.865-.236m-2.32-5.484c1.811.665 3.045 1.984 3.695 3.786c.94.241 1.741.647 2.481 1.279A4 4 0 0 0 19.999 9c0-2.721-2.701-4.661-5.282-3.789c-.678.23-1.217.633-1.711 1.139"/>',tag2:'<path fill="currentColor" d="M8.749 8.933c1.411.17 1.853 2.063.596 2.779a1.5 1.5 0 0 1-.914.195c-1.411-.17-1.853-2.063-.596-2.779c.278-.158.596-.234.914-.195m2.002-4.101q.759.06 1.316.581l7.485 7.485c.771.834.771 1.994 0 2.828l-5.657 5.657c-.358.331-.796.546-1.287.578c-.58.037-1.119-.187-1.541-.578l-7.486-7.485a2.12 2.12 0 0 1-.585-1.414V6.827c.023-.645.306-1.244.838-1.624a2.1 2.1 0 0 1 1.162-.376h5.656ZM5.002 6.833L5 12.482l7.481 7.476l5.646-5.646l-7.476-7.481Zm7.063-2.83l-.048-.004H7c-.639-.042-1.142-.603-.966-1.259c.122-.454.515-.712.966-.741h5.067a2.1 2.1 0 0 1 1.025.285l.389.3l7.485 7.486c.359.409.404 1.01 0 1.414s-1.005.359-1.414 0l-7.451-7.451Z"/>',key:'<path fill="currentColor" d="M15.899 6.773c1.411.17 1.853 2.063.596 2.779a1.5 1.5 0 0 1-.914.195c-1.411-.17-1.853-2.064-.596-2.779c.278-.158.596-.234.914-.195m-4.108 8.14v1.828c-.023.36-.178.68-.5.866c-.174.101-.302.121-.5.134H8.963v1.829c-.018.271-.097.51-.293.707s-.436.275-.707.293H3.72c-.571-.038-.962-.429-1-1v-2.829c.019-.285.105-.492.293-.707l5.674-5.674c-.503-2.457.337-4.86 2.272-6.46c2.757-2.279 7.05-1.766 9.21 1.079c.732.964 1.221 2.115 1.331 3.327c.272 3.001-1.52 5.909-4.435 6.831c-1.143.362-2.384.439-3.553.145l-.694-.208l-.385-.161ZM4.72 17.155v1.415h2.243v-1.829c.023-.36.178-.68.5-.866c.174-.101.302-.121.5-.134h1.828v-1.828c.024-.36.178-.68.5-.866c.175-.101.302-.121.5-.134h1.842l.196.019c.2.04.605.238.707.274c.628.221 1.305.3 1.967.231c4.003-.417 5.465-5.512 2.318-8.006c-2.567-2.033-6.432-.676-7.17 2.515a4.5 4.5 0 0 0-.095 1.451l.073.482c.094.453.291.844.038 1.282l-.159.206Z"/>'};
+/* розмір шин: 205 → «205/», 55 → «205/55 R», 16 → «205/55 R16»; далі — як є (індекс навантаження) */
+function sizeMask(inp) { if (!inp) return;
+  inp.addEventListener('input', e => { const v = inp.value;
+    if (!/^[\d\/ R]*$/i.test(v)) return;   // уже з літерами (91V тощо) — не чіпаємо
+    const d = v.replace(/\D/g, ''), del = /^delete/.test(e.inputType || '');
+    let out = d.slice(0, 3);
+    if (d.length > 3 || (d.length === 3 && !del)) out += '/' + d.slice(3, 5);
+    if (d.length > 5 || (d.length === 5 && !del)) out += ' R' + d.slice(5, 7);
+    if (d.length > 7) out += ' ' + d.slice(7);
+    inp.value = out; }); }
+/* іконки в полях усіх форм — за назвою поля */
+const FIELD_IC = () => ({ make: FIC.make, model: FIC.model, engine: FIC.engine, fuel: FIC.fuel, year: FIC.year, plate: FIC.plate, vin: FIC.vin,
+  buyKm: FIC.buyKm, km: FIC.buyKm, kmUsed: FIC.buyKm, oilKm: FIC.oilKm, tankL: FIC.tankL, tank: FIC2.drop, liters: FIC2.drop, station: FIC2.gas,
+  cost: FIC2.wallet, total: FIC2.wallet, price: FIC2.wallet, months: FIC2.time, place: FIC2.pin, garage: FIC2.tool, invoice: FIC2.bill,
+  number: FIC2.hash, issuer: FIC2.bld, title: FIC2.pen, note: FIC2.note, name: FIC2.tag, brand: FIC2.tag, size: FIC2.diam, dot: FIC2.cal, season: FIC2.sunsnow, kw: FIC2.tag2, key: FIC2.key });
+function autoIcons(root) { const map = FIELD_IC(), m = {};
+  root.querySelectorAll('label > input[name], label > select[name]').forEach(i => { if (i.type === 'hidden' || i.type === 'checkbox' || i.type === 'radio' || i.type === 'file' || i.type === 'date' || i.parentElement.classList.contains('inline') || i.closest('.items, .item-row, .irow')) return;
+    if (map[i.name]) m[i.name] = map[i.name]; });
+  fieldIcons(root, m);
+  const se = root.querySelector('select[name=season]'); if (se?.parentElement.classList.contains('fic')) { const f = () => se.parentElement.querySelector('svg g').innerHTML = { summer: FIC2.sun, winter: FIC2.snow }[se.value] || FIC2.sunsnow; se.addEventListener('change', f); f(); } }
+/* іконка зліва всередині поля  */
+function fieldIcons(el, map) { for (const [k, ic] of Object.entries(map)) { el.querySelectorAll(`label > [name=${k}]`).forEach(i => { if (i.parentElement.classList.contains('fic')) return;
+  const w = document.createElement('span'); w.className = 'fic'; i.before(w); w.append(i);
+  w.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none">${ic}</g></svg>`); }); } }
 function carSheet(x) {
   const isNew = !x; x = x || { make: '', model: '', year: '', engine: '', plate: '', vin: '' };
   sheet(`<form><h3>${isNew ? 'Нове авто' : 'Дані авто'}</h3><div class="g2">${input('make', 'Марка', x.make, 'text', 'required autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Напр. Toyota"')}${input('model', 'Модель', x.model, 'text', 'autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Напр. Corolla"')}</div>
-    <div class="g2">${input('engine', 'Об’єм двигуна', x.engine, 'text', 'inputmode="decimal" placeholder="Напр. 1.6"')}<label>Тип двигуна<select name="fuel"><option value="">—</option>${Object.entries(FUELS).map(([v, t]) => `<option value="${v}"${x.fuel === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g2">${input('year', 'Рік', x.year, 'text', 'inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Напр. 2015"')}${input('plate', 'Номер', x.plate, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="Держномер"')}</div>${input('vin', 'VIN', x.vin, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="17 символів, є в техпаспорті"')}<div class="g2">${input('buyDate', 'Дата купівлі', x.buyDate || '', 'date')}${input('buyKm', 'Пробіг при купівлі, км', x.buyKm ?? '', 'number', 'inputmode="numeric" placeholder="Напр. 120000"')}</div>${assetsApi ? `<div class="cover-f"><span class="kind-l">Обкладинка</span><div class="cover-row">${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${x.photoId ? 'Замінити фото' : '+ Додати фото'}</button>${x.photoId ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div></div><small>Найкраще — фото збоку або спереду на однотонному фоні: картка сама підбере колір.</small></div>` : ''}${acts(false)}</form>`, el => {
+    <div class="g2">${input('engine', 'Об’єм двигуна', x.engine, 'text', 'inputmode="decimal" placeholder="Напр. 1.6"')}<label>Тип двигуна<select name="fuel"><option value="">—</option>${Object.entries(FUELS).map(([v, t]) => `<option value="${v}"${x.fuel === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g2">${input('year', 'Рік', x.year, 'text', 'inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Напр. 2015"')}${input('plate', 'Номер', x.plate, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="Держномер"')}</div>${input('vin', 'VIN', x.vin, 'text', 'autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" class="upper" placeholder="17 символів, є в техпаспорті"')}<div class="g2">${input('buyDate', 'Дата купівлі', x.buyDate || '', 'date')}${input('buyKm', 'Пробіг при купівлі, км', x.buyKm ?? '', 'number', 'inputmode="numeric" placeholder="Напр. 120000"')}</div><div class="g2">${input('oilKm', 'Інтервал ТО, км', (x.plan || []).find(p => p.id === 'oil')?.km ?? (isNew ? 7500 : ''), 'number', 'inputmode="numeric" placeholder="Напр. 7500"')}${input('tankL', 'Об’єм бака, л', x.tankL ?? '', 'number', 'inputmode="numeric" placeholder="Напр. 60"')}</div>${assetsApi ? `<div class="cover-f"><span class="kind-l">Обкладинка${isNew ? ' <span class="opt">(необов’язково)</span>' : ''}</span><div class="cover-row">${x.photoId ? `<img src="_blob/${encodeURIComponent(x.photoId)}" alt="">` : `<img src="${CAR_THUMB}" alt="">`}<div class="cover-acts"><button type="button" class="link" id="cvNew">${x.photoId ? 'Замінити фото' : '+ Додати фото'}</button>${x.photoId ? '<button type="button" class="link danger-link" id="cvDel">Прибрати</button>' : ''}</div></div>${isNew ? '<small>Фото можна додати й пізніше — у будь-який момент.</small>' : ''}<small>Найкраще — фото збоку або спереду на однотонному фоні: картка сама підбере колір.</small></div>` : ''}${acts(false)}</form>`, el => {
     if (!isNew) el.querySelector('.actions')?.insertAdjacentHTML('afterbegin', '<button type="button" class="btn danger icon-btn" id="carDel" aria-label="Видалити це авто"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button>');
     el.querySelector('#carDel')?.addEventListener('click', () => { close(); carDelSheet(x); });
+    { const fs = el.querySelector('select[name=fuel]'), fsv = () => fs.parentElement.querySelector('svg g').innerHTML = fs.value === 'electric' ? FIC.el : FIC.fuel; fs.addEventListener('change', fsv); fsv(); }
     el.querySelector('input[name=engine]')?.addEventListener('input', e => { const i = e.target; if (i.value.includes(',')) { const p = i.selectionStart; i.value = i.value.replace(/,/g, '.'); try { i.setSelectionRange(p, p); } catch (er) {} } });
     acSuggest(el.querySelector('input[name=make]'), () => CAR_BRANDS, i => i.form?.querySelector('[name=model]')?.focus());
     const mAc = acSuggest(el.querySelector('input[name=model]'), () => modelsOf(el.querySelector('input[name=make]').value));
@@ -1878,12 +1949,17 @@ function carSheet(x) {
     bindCover();
     el.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = e.target;
       const v = { ...x, make: normBrand(f.make.value), model: normModel(f.make.value, f.model.value), year: num(f.year.value), engine: f.engine.value.trim().replace(/,/g, '.'), fuel: f.fuel.value || null, plate: f.plate.value.trim().toUpperCase(), vin: f.vin.value.trim().toUpperCase(), buyDate: f.buyDate.value || null, buyKm: num(f.buyKm.value) };
+      const oilKm = num(f.oilKm.value), tankL = num(String(f.tankL.value).replace(',', '.'));
+      if (oilKm != null && !(oilKm >= 1000 && oilKm <= 50000)) return fieldErr(f.oilKm, 'Вкажи інтервал від 1 000 до 50 000 км');
+      if (tankL != null && !(tankL >= 10 && tankL <= 200)) return fieldErr(f.tankL, 'Вкажи об’єм від 10 до 200 л');
+      v.tankL = tankL ?? null;
       if ((v.buyKm != null) !== !!v.buyDate) return fieldErr(v.buyDate ? f.buyKm : f.buyDate, v.buyDate ? 'Вкажи пробіг при купівлі' : 'Вкажи дату купівлі');
       if (v.buyKm != null && odoList({ ...x, buyDate: null, buyKm: null }).some(o => o.date >= v.buyDate && o.km < v.buyKm)) return fieldErr(f.buyKm, 'Пізніші записи мають менший пробіг — перевір число');
-      if (isNew) { v.id = uid(); v.odo = []; v.plan = [{ ...PLAN()[0], km: 7500 }];
+      if (isNew) { v.id = uid(); v.odo = []; v.plan = [{ ...PLAN()[0], km: oilKm || 7500 }];
         if (cover) { const btn = f.querySelector('.actions .btn:not(.ghost)'); if (btn) { btn.disabled = true; btn.textContent = 'Зберігаю…'; }
           try { const [r, bg] = await Promise.all([assetsApi.upload(cover), edgeColor(cover)]); Object.assign(v, { photoId: r.id, heroBg: bg ? bg.hex : null, heroDark: bg ? bg.dark : false, heroFit: null }); } catch (er) { toast('Фото не завантажилось — додай його пізніше'); } }
-        setActive(v.id); } close(); put('cars', v); };
+        setActive(v.id); } else if (oilKm) { const pl = x.plan || []; v.plan = pl.some(p => p.id === 'oil') ? pl.map(p => p.id === 'oil' ? { ...p, km: oilKm } : p) : [{ ...PLAN()[0], km: oilKm }, ...pl]; }
+      close(); put('cars', v); };
   });
 }
 function carDelSheet(c) {
@@ -2225,7 +2301,6 @@ function actHandler(e) {
     case 'car-del': return carDelSheet(c);
     case 'copy-vin': navigator.clipboard?.writeText(c.vin).then(() => { b.classList.add('copied'); setTimeout(() => b.classList.remove('copied'), 1500); toast('VIN скопійовано'); }, () => toast(c.vin)); return;
     case 'photo': return pickPhoto();
-    case 'intv': return setInterval_(c, +id);
     case 'odo-all': odoShowAll = !odoShowAll; return render();
     case 'tl-all': tlAll = !tlAll; return render();
     case 'arch-toggle': archOpen = !archOpen; return render();
@@ -2233,6 +2308,25 @@ function actHandler(e) {
     case 'recs-done': recsDoneOpen = !recsDoneOpen; return render();
     case 'yk-info': return ykInfo();
     case 'yk-all': ykAll = !ykAll; return render();
+    case 'tot-mode': case 'tot-year': {   // на місці, без перемальовування сторінки
+      if (b.dataset.act === 'tot-mode') { totMode = id === 'y' ? 'y' : 'all'; } else totYear = +id;
+      const wrap = b.closest('.row-head')?.nextElementSibling?.classList.contains('tot-wrap') ? b.closest('.row-head').nextElementSibling : b.closest('.tot-wrap');
+      const head = wrap?.previousElementSibling; if (!wrap) return render();
+      head.querySelectorAll('.km-seg button').forEach(x => { const on = (x.dataset.id === 'y') === (totMode === 'y'); x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+      wrap.querySelectorAll('[data-tot]').forEach(x => { x.hidden = (x.dataset.tot === 'y') !== (totMode === 'y'); });
+      wrap.querySelectorAll('.ty-chips button').forEach(x => x.classList.toggle('on', +x.dataset.id === totYear));
+      wrap.querySelectorAll('.ty-body').forEach(x => { x.hidden = +x.dataset.ty !== totYear; });
+      return; }
+    case 'pg-more': pager[id] = shown(id) + PAGE; return render();
+    case 'pg-less': { delete pager[id]; render(); const nb = document.querySelector(`.link.more[data-id="${id}"]`); nb?.closest('.card')?.scrollIntoView({ block: 'nearest' }); return; }
+    case 'km-mode': {   // перемикаємо на місці, без перемальовування сторінки — нічого не сіпається
+      kmMode = id === 'y' ? 'y' : 'm';
+      if (kmMode === 'm' && pager.yk) { delete pager.yk; return render(); }   // розгорнутий список років згортаємо, інакше картка місяців розтягнеться
+      const head = b.closest('.km-head'), root = head?.parentElement; if (!root) return render();
+      head.querySelectorAll('.km-seg button').forEach(x => { const on = x.dataset.id === kmMode; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+      const inf = head.querySelector('.km-info'); if (inf) inf.hidden = kmMode !== 'y';
+      root.querySelectorAll('.km-body').forEach(x => { x.hidden = x.dataset.km !== kmMode; });
+      return; }
     case 'exp-new': return pickCategory();
     case 'exp-edit': return expInfo(D.expenses.find(x => x.id === id));
     case 'gal-add': return addGallery();

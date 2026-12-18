@@ -1317,3 +1317,49 @@ dl.kv,.tires .kv-lines{column-gap:10px}
 .kv.kv-lines{column-gap:0}.kv-lines dd{padding-left:10px}
 .about dl.kv{--kv-l:100px}
 .about dl.kv{--kv-l:76px}
+/* Пробіг: перемикач Місяці / Роки */
+.km-head{flex-wrap:nowrap;gap:10px}
+.km-head h2{min-width:0}
+.km-seg{flex:none;display:flex;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--ink) 6%,transparent);border:1px solid var(--line)}
+.km-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;padding:6px 11px;border-radius:8px;cursor:pointer;min-height:0;line-height:1.2}
+.km-seg button.on{background:var(--card);color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+/* обидва режими в одній клітинці — висота блоку не стрибає при перемиканні */
+.km-wrap{display:grid}
+.km-wrap>.km-body{grid-area:1/1;min-width:0}
+.km-wrap>.km-body[hidden]{display:block;visibility:hidden;pointer-events:none}
+.km-wrap>.km-body>section{height:100%;box-sizing:border-box;margin-bottom:0}
+.km-seg{display:inline-grid;grid-template-columns:1fr 1fr}.km-seg button{text-align:center}
+/* «Показати всі / Згорнути» — без лінії знизу і з меншим відступом до краю картки */
+.card .link.more,.yk .link.more{border-bottom:0;margin-bottom:-6px;padding-bottom:6px}
+/* перемикач пробігу: показуємо лише активний режим, без розтягування картки */
+.km-wrap>.km-body[hidden]{display:none}
+.km-wrap>.km-body>section{height:auto}
+/* стандарт для «Показати всі / Згорнути»: однаковий відступ зверху й знизу (14px) у всіх картках */
+.card .link.more,.yk .link.more{padding:14px 0;margin:0;border-bottom:0;line-height:1.25}
+.card:has(> .link.more:last-child){padding-bottom:0}
+.card > .link.more:last-child{margin-bottom:0}
+.link.more .more-n{color:var(--muted);font-weight:500}
+/* Витрати: вибір року */
+.ty-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 10px;padding:1px}
+.ty-chips::-webkit-scrollbar{display:none}
+.ty-chips button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;padding:6px 12px;border-radius:99px;cursor:pointer;min-height:0;line-height:1.2}
+.ty-chips button.on{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card))}
+/* Витрати за рік: стовпчики по місяцях, поділені на категорії */
+.ty-bars{margin:2px 0 14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.ty-bars .mk-bar{height:96px}
+.tot-bar.sk-col{display:flex;flex-direction:column-reverse;width:100%;border-radius:6px;overflow:hidden;background:none;margin:0;gap:0}
+.tot-bar.sk-col i{height:auto;border-radius:0;flex:none}
+/* підсумок «Разом»: підпис і сума по центру по вертикалі */
+.tot-foot,.svc-tot{align-items:center}.tot-foot b,.svc-tot b{line-height:1.1}
+/* «Разом за / В середньому» — компактніше */
+.mk-foot{margin-top:8px;padding-top:8px}.mk{padding-bottom:8px}.mk-foot small{line-height:1.25}.mk-foot b{line-height:1.25}
+/* іконки в полях форми авто */
+.fic{position:relative;display:block;margin-top:4px}
+.fic>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--brand);pointer-events:none;z-index:1}
+.sheet .fic>input,.sheet .fic>select{margin-top:0;padding-left:41px}
+.sheet .dp-btn svg{stroke:var(--brand);width:20px;height:20px}
+.sheet .dp-btn{gap:9px}
+div.st-tank{cursor:default}
+div.st-tank b{color:var(--ink)}
+.kind-l .opt{color:var(--muted);font-weight:400;opacity:.8}
+.cover-f small+small{margin-top:4px}
