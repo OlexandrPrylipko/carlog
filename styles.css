@@ -398,7 +398,7 @@ button.file{cursor:pointer;font-family:inherit}
 .intv .inline{margin-top:12px}
 .intv small{margin-top:10px}
 .intv label.inline input{width:110px}
-.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:12px}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin-bottom:12px}
 .cat{display:grid;justify-items:center;gap:8px;padding:14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer;min-height:96px}
 .cat:hover,.cat:focus-visible{border-color:var(--brand);outline:none}
 .gal-btn{position:absolute;right:12px;top:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;height:40px;min-width:44px;padding:0 12px;border:0;border-radius:999px;background:rgba(15,24,48,.45);color:#fff;font-size:14px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -461,7 +461,7 @@ main:has(>.row-head:first-child),main:has(>h2:first-child){padding-top:6px}
 .hero.blur{background:#1a1f24;color:#fff;isolation:isolate}
 .hero.blur::before{content:"";position:absolute;inset:-40px;z-index:-1;background:var(--hero-img) center 85%/cover no-repeat;filter:blur(12px) saturate(1.1) brightness(.85);transform:scale(1.15)}
 .hero.blur .hero-pic::after{display:none}
-.hero.blur .hero-pic img{-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+.hero.blur .hero-pic img{-webkit-mask-image:none;mask-image:none}
 .hero.blur .vin{background:rgba(255,255,255,.14)}
 .hero.blur .btn{background:rgba(255,255,255,.18);color:#fff}
 .hero.blur .car-sub,.hero.blur .hero-foot small{opacity:.8}
@@ -1363,3 +1363,38 @@ div.st-tank{cursor:default}
 div.st-tank b{color:var(--ink)}
 .kind-l .opt{color:var(--muted);font-weight:400;opacity:.8}
 .cover-f small+small{margin-top:4px}
+/* десктоп: «Додати запис» у бічному меню; підказки в рамці з «i» */
+.tabs .tabs-add{display:none}
+@media(min-width:1000px){
+  .tabs .tabs-add{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:auto;min-height:46px;padding:0 16px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,var(--brand) 22%,transparent)}
+  .tabs .tabs-add:hover{filter:brightness(1.08);background:var(--brand)}
+  .tabs .tabs-add svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+  #view p.muted.small{position:relative;margin:14px 0 0;padding:12px 14px 12px 42px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  #view p.muted.small::before{content:"";position:absolute;left:14px;top:13px;width:18px;height:18px;background:currentColor;opacity:.75;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0v-5a1 1 0 0 0-1-1m0-4a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0v-5a1 1 0 0 0-1-1m0-4a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 6'/%3E%3C/svg%3E") center/contain no-repeat}
+}
+/* мобільний: назва авто ближче до фото */
+@media(max-width:999px){.hero.has-photo.classic .car-name{position:relative;z-index:1;margin-top:-26px}}
+
+/* картка авто: фото окремою плиткою, під ним звичайна картка. Крім авто з класичним виглядом (.classic) */
+@media all{
+  #view .hero.has-photo:not(.classic){background:var(--card);color:var(--ink)}
+  #view .hero.has-photo:not(.classic)::before{display:none}
+  #view .hero.has-photo:not(.classic) .hero-pic{aspect-ratio:auto;height:auto;min-height:0;margin:-6px -4px 14px;border-radius:14px;overflow:hidden;display:block}
+  #view .hero.has-photo:not(.classic) .hero-pic img,#view .hero.has-photo:not(.classic) .hero-pic picture{position:static;display:block;width:100%;height:auto;max-height:min(78vw,440px)}
+  #view .hero.has-photo:not(.classic) .hero-pic img{-webkit-mask-image:none!important;mask-image:none!important}
+  #view .hero.has-photo:not(.classic) .hero-pic::after{display:none}
+  #view .hero.has-photo:not(.classic) .hero-pic img{object-fit:cover!important;object-position:50% 60%!important;padding:0!important;transform:none!important;-webkit-mask-image:none!important;mask-image:none!important}
+  #view .hero.has-photo:not(.classic) .car-name{margin-top:0}
+  #view .hero.has-photo:not(.classic) .car-name,#view .hero.has-photo:not(.classic) .car-sub,#view .hero.has-photo:not(.classic) .odo-u,#view .hero.has-photo:not(.classic) .hero-foot small{text-shadow:none}
+  #view .hero.has-photo:not(.classic) .car-sub,#view .hero.has-photo:not(.classic) .hero-foot small{opacity:1;color:var(--muted)}
+  #view .hero.has-photo:not(.classic) .vin{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+  #view .hero.has-photo:not(.classic) .dg{background:linear-gradient(light-dark(#f6f8f8,#20282b),light-dark(#e9eded,#2b3437) 50%,light-dark(#f6f8f8,#20282b));color:var(--ink);box-shadow:inset 0 0 0 1px light-dark(rgba(0,0,0,.08),rgba(255,255,255,.07))}
+  #view .hero.has-photo:not(.classic) .dg.lead{color:var(--muted)}
+  #view .hero.has-photo:not(.classic) .btn{background:var(--brand);color:var(--brand-ink)}
+}
+@media(min-width:1000px){
+  #view .hero.has-photo:not(.classic)>.hero-pic{margin:0;align-self:center}
+}
+#view .hero.def-photo .hero-pic{background:rgb(21,29,40)}
+#view .hero.def-photo .hero-pic img{object-fit:contain!important;object-position:50% 50%!important}
+#view .hero .hero-foot.no-note{margin-top:18px}

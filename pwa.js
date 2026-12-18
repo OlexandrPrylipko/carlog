@@ -70,7 +70,7 @@
   /* Автооновлення: під час кожного запуску / повернення в застосунок (не частіше ніж раз на 10 хв) перевіряємо, чи на сайті є новіша версія.
      (На iPhone застосунок часто не закривається, а «прокидається» — це теж вважаємо запуском.)
      Якщо нічого не редагується — тихо перезавантажується, інакше показує плашку «Оновити». */
-  const BUILD = '202612181006', DAY = 10 * 60e3, LK = 'carlog.updCheck';
+  const BUILD = '202612181723', DAY = 10 * 60e3, LK = 'carlog.updCheck';
   const busy = () => !document.getElementById('modal')?.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const banner = () => {
     if (document.getElementById('updBar')) return;

@@ -129,6 +129,8 @@ function leftText(r) {
 let assetsApi = null, sampleApi = null, sampleImages = false;
 /* стандартне зображення авто, поки людина не додала своє фото */
 const CAR_DEFAULT = 'car-default.jpg', CAR_THUMB = 'car-thumb.jpg';
+/* старий (класичний) вигляд картки — лише для авто власника (Passat B6); решта — фото плиткою */
+const CLASSIC_VIN = ['WVWZZZ3CZ8P085591'];
 const CAR_SVG = `<svg class="car-art" viewBox="0 0 400 150" aria-hidden="true">
   <defs><linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4447"/><stop offset=".55" stop-color="#14191b"/><stop offset="1" stop-color="#07090a"/></linearGradient>
   <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc4c8"/><stop offset="1" stop-color="#3d5d61"/></linearGradient></defs>
@@ -350,18 +352,18 @@ function odoDigits(n) {
 function viewHome() {
   const c = car(), cur = curKm(c), lo = lastOdo(c);
   const lastSvc = svcs(c)[0];
-  const srcSvc = svcs(c).find(s => s.km === cur), srcFuel = D.fuel.find(f => f.carId === c.id && f.km === cur); const asOf = odoList(c).filter(o => o.km != null && +o.km === cur).map(o => o.date).filter(Boolean).sort().pop(); const odoNote = asOf ? `Пробіг станом на ${fmtD(asOf)}` : 'Пробіг';
+  const srcSvc = svcs(c).find(s => s.km === cur), srcFuel = D.fuel.find(f => f.carId === c.id && f.km === cur); const asOf = odoList(c).filter(o => o.km != null && +o.km === cur).map(o => o.date).filter(Boolean).sort().pop(); const odoNote = asOf ? `Пробіг станом на ${fmtD(asOf)}` : '';
   const rows = c.plan.map(p => planDue(c, p)).sort((a, b) => ({ bad: 0, warn: 1, ok: 2, none: 3 }[a.status] - { bad: 0, warn: 1, ok: 2, none: 3 }[b.status]) || ((a.kLeft ?? 1e9) - (b.kLeft ?? 1e9)));
   const open = D.recs.filter(r => r.carId === c.id && !r.done), closed = D.recs.filter(r => r.carId === c.id && r.done);
   return `
-  <section class="card hero${c.photoId ? ' has-photo' : ' has-photo def-photo custom dark'}${c.heroBg ? ' custom' : ''}${c.heroBg && c.heroDark ? ' dark' : ''}${c.photoId && !c.heroBg ? ' blur' : ''}${c.heroFit === 'cover' ? ' fit-cover' : ''}"${c.heroBg && /^#[0-9a-f]{6}$/i.test(c.heroBg) ? ` style="--hero-bg:${c.heroBg}"` : c.photoId ? ` style="--hero-img:url('_blob/${encodeURIComponent(c.photoId)}')"` : ' style="--hero-bg:#151d28"'}>
+  <section class="card hero${c.photoId ? ' has-photo' : ' has-photo def-photo custom dark'}${c.heroBg ? ' custom' : ''}${c.heroBg && c.heroDark ? ' dark' : ''}${c.photoId && !c.heroBg ? ' blur' : ''}${c.heroFit === 'cover' ? ' fit-cover' : ''}${c.photoId && c.heroBg && CLASSIC_VIN.includes(c.vin) ? ' classic' : ''}"${c.heroBg && /^#[0-9a-f]{6}$/i.test(c.heroBg) ? ` style="--hero-bg:${c.heroBg}"` : c.photoId ? ` style="--hero-img:url('_blob/${encodeURIComponent(c.photoId)}')"` : ' style="--hero-bg:#151d28"'}>
     <div class="hero-pic">${c.photoId ? `<img src="_blob/${encodeURIComponent(c.photoId)}" alt="${esc(carName(c))}">` : `<picture><source media="(min-width:1000px) and (max-width:1199px)" srcset="car-default-43.jpg"><img src="${CAR_DEFAULT}" alt=""></picture>`}
       ${(c.gallery || []).length || assetsApi ? `<button class="gal-btn" data-act="gal-open" aria-label="Галерея"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>${(c.gallery || []).length ? `<span>${c.gallery.length}</span>` : ''}</button>` : ''}</div>
     <div class="car-name">${esc(carName(c))}</div>
     <div class="car-sub">${[c.year, engineStr(c), c.plate].filter(Boolean).map(esc).join(' · ')}</div>
     ${c.vin ? `<button class="vin" data-act="copy-vin" aria-label="Скопіювати VIN"><span>VIN</span><b>${esc(c.vin)}</b><svg class="vin-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>` : ''}
     <div class="odo" aria-label="Пробіг ${esc(km(cur || 0))}">${odoDigits(cur)}</div>
-    <div class="hero-foot"><small>${esc(odoNote)}</small><button class="btn" data-act="odo">Оновити пробіг</button></div>
+    <div class="hero-foot${odoNote ? '' : ' no-note'}">${odoNote ? `<small>${esc(odoNote)}</small>` : ''}<button class="btn" data-act="odo">Оновити пробіг</button></div>
   </section>
   ${costCard(c)}
   <div class="row-head"><h2 class="h-pic">${hIc('tax', TL_IC.tax)}Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
@@ -1478,7 +1480,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.4.1 · бета';
+const APP_VER = '0.4.2 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1490,7 +1492,7 @@ function installHint() {
 }
 
 /* ---------- render ---------- */
-const TITLES = { home: 'Моє авто', history: 'Сервіс', fuel: 'Пальне', maint: 'Обслуговування', docs: 'Різне', car: 'Різне' };
+const TITLES = { home: 'Моє авто', history: 'Сервіс', fuel: 'Пальне', maint: 'Догляд', docs: 'Різне', car: 'Різне' };
 /* екрани для нового користувача без авто — свій на кожну вкладку */
 const WELCOME = {
   home: ['empty.jpg', 'Твій віртуальний гараж', 'Додай автомобіль, щоб тримати під рукою всі його дані: марку, пробіг, характеристики та документи.'],
@@ -2251,6 +2253,7 @@ $('#importFile').addEventListener('change', async e => {
 
 /* ---------- events ---------- */
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
+$('#addAny')?.addEventListener('click', () => pickCategory());
 $('#carSwitch').addEventListener('click', pickCarSheet);
 $('#setBtn').addEventListener('click', settingsSheet);
 function actHandler(e) {
