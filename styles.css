@@ -1120,13 +1120,13 @@ main .blk + .blk,main .blk + :is(.row-head,h2){margin-top:32px}
 @media(min-width:1000px){main .blk{margin-bottom:32px}main .blk + .blk{margin-top:0}}
 /* ПК: увесь застосунок (меню + контент) не ширший за 1280px і по центру екрана */
 @media(min-width:1000px){
-  :root{--gut:max(0px,calc((100vw - 1280px) / 2))}
+  :root{--gut:0px}
   body{padding-left:calc(232px + var(--gut));padding-right:var(--gut)}
   .tabs{left:var(--gut)}
   main{max-width:none}
   .toast{margin-left:calc(116px + var(--gut) / 2)}
 }
-@media(min-width:1281px){.tabs{border-left:1px solid var(--line)}}
+
 
 /* мінімальна ширина макета — 360px */
 html{min-width:360px}
@@ -1256,7 +1256,7 @@ section.card.ig{padding:14px}
 .shots-lock .shot-ph b{color:var(--muted)}
 .shots-lock .shot-ph small{color:var(--none)}
 /* ПК, ширше 1280px: лінія і справа від контенту — застосунок у рамці з обох боків */
-@media(min-width:1281px){body::after{content:"";position:fixed;top:0;bottom:0;right:calc(var(--gut) - 1px);width:1px;background:var(--line);pointer-events:none;z-index:7}}
+@media(min-width:99999px){body::after{content:"";position:fixed;top:0;bottom:0;right:calc(var(--gut) - 1px);width:1px;background:var(--line);pointer-events:none;z-index:7}}
 /* запчастини */
 .tl-parts{background:color-mix(in srgb,#d9843b 18%,transparent);color:#d9843b}
 .tot-bar i.tl-parts{color:#d9843b}
@@ -1398,3 +1398,47 @@ div.st-tank b{color:var(--ink)}
 #view .hero.def-photo .hero-pic{background:rgb(21,29,40)}
 #view .hero.def-photo .hero-pic img{object-fit:contain!important;object-position:50% 50%!important}
 #view .hero .hero-foot.no-note{margin-top:18px}
+
+/* порожній гараж */
+.welcome .btn{display:inline-flex;align-items:center;gap:8px}
+.welcome .btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.welcome-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
+.welcome-links .link{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-weight:500}
+.welcome-links .link:hover{color:var(--ink)}
+.welcome-links svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.welcome-feats{display:none}
+.tabs .tabs-add.off{background:transparent;color:var(--muted);box-shadow:none;border:1px solid var(--line)}
+@media(min-width:1000px){
+  main:has(>.welcome){display:flex;flex-direction:column;box-sizing:border-box;min-height:calc(100dvh - 65px);padding-bottom:0}
+  .welcome{flex:1;display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 24px 0}
+  .welcome>.welcome-img{margin-top:auto}
+  .welcome-img{width:auto;max-width:560px;max-height:42vh}
+  .welcome h2{font-size:32px;margin-top:4px}
+  .welcome p{max-width:640px;font-size:17px}
+  .welcome .btn{margin-top:12px;min-height:54px;padding:0 30px;font-size:17px}
+  .welcome-links{margin-top:6px}
+  .welcome-feats{display:flex;align-self:stretch;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap;margin:auto -32px 0;padding:18px 24px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+  .welcome-feats span{display:inline-flex;align-items:center;gap:8px}
+  .welcome-feats svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .welcome-feats i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.5}
+}
+/* телефон: порожній гараж завжди вміщається в екран — картинка займає те місце, що лишилось */
+@media(max-width:999px){
+  main:has(>.welcome){display:flex;flex-direction:column;box-sizing:border-box;height:calc(100dvh - 65px);overflow:hidden;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .welcome{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 6px}
+  .welcome-img{flex:0 1 auto;min-height:0;width:auto;max-width:100%;max-height:min(360px,calc((100vw - 40px) / 1.26));height:auto;object-fit:contain}
+  .welcome>:not(.welcome-img){flex:none}
+  .welcome .btn{margin-top:6px}
+}
+@media(min-width:1000px){.modal{padding-left:232px}}
+@media(min-width:1000px) and (min-height:560px){
+  main:has(>.welcome){height:calc(100dvh - 65px);overflow:hidden}
+  .welcome-img{flex:0 1 auto;min-height:0;object-fit:contain}
+  .welcome>:not(.welcome-img){flex:none}
+}
+/* картинка порожнього стану під тему (якщо є світла версія) */
+.welcome-img.wi-l{display:none}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .welcome-img.wi-d{display:none}:root:not([data-theme=dark]) .welcome-img.wi-l{display:block}}
+:root[data-theme=light] .welcome-img.wi-d{display:none}:root[data-theme=light] .welcome-img.wi-l{display:block}
+:root[data-theme=dark] .welcome-img.wi-l{display:none}:root[data-theme=dark] .welcome-img.wi-d{display:block}
+.welcome-img.wi-l{mix-blend-mode:multiply}

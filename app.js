@@ -1480,7 +1480,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.4.2 · бета';
+const APP_VER = '0.4.3 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1506,13 +1506,16 @@ function stateView() {
   if (mode === 'slow') return '<div class="empty big">Дані поки не завантажились. Перевір інтернет — сторінка підхопить їх сама.</div>';
   if (mode === 'error') return '<div class="empty big">Немає доступу до даних цієї сторінки.</div>';
   if (!D.cars.length) { const w = WELCOME[view === 'docs' ? 'car' : view] || WELCOME.home;
-    return `<div class="welcome"><img class="welcome-img" src="${w[0]}" alt=""><h2>${w[1]}</h2><p>${w[2]}</p><button class="btn" data-act="car-new">+ Додати авто</button></div>`; }
+    return `<div class="welcome"><img class="welcome-img${w[3] ? ' wi-d' : ''}" src="${w[0]}" alt="">${w[3] ? `<img class="welcome-img wi-l" src="${w[3]}" alt="">` : ''}<h2>${w[1]}</h2><p>${w[2]}</p><button class="btn" data-act="car-new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Додати автомобіль</button>
+      <div class="welcome-links"><button type="button" class="link" data-act="bak-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Відновити з бекапу</button></div>
+      <div class="welcome-feats"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Додавання за 1 хвилину</span><i></i><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>Статистика та графіки</span><i></i><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Нагадування про документи</span></div></div>`; }
   return '';
 }
 let onbSeen = false;
 function render() {
   if (!onbSeen && (mode === 'local' || mode === 'db')) { onbSeen = true; if (onbShould()) setTimeout(onbOpen, 250); }
   const c = car();
+  $('#addAny')?.classList.toggle('off', !D.cars.length);
   $('#title').textContent = view === 'maint' && innerWidth < 600 ? 'Догляд' : TITLES[view]; $('#setBtn').hidden = false;
   const q0 = $('#q');
   if (view === 'history' && q0 && document.activeElement === q0 && c) { renderHistoryResults(); return; }
@@ -2171,12 +2174,14 @@ function accountSheet() {
 }
 /* PWA: резервна копія — усі дані й файли в одному файлі */
 function backupSheet() {
-  sheet(`<h3>Резервна копія</h3>
-    <p class="muted small">Дані зберігаються лише на цьому пристрої. Час від часу зберігай копію — з нею можна перенести все на новий телефон або відновити після очищення браузера. У файлі всі авто, записи, фото й накладні.</p>
-    <div class="bak-acts"><button type="button" class="att-add" id="bakOut">Зберегти копію</button><button type="button" class="att-add" id="bakIn">Відновити з файлу</button></div>
-    <p class="muted small">Відновлення замінить усі поточні дані на дані з файлу.</p>
+  const empty = !D.cars.length, C = window.CarlogCloud, canG = C ? !C.user() : !window.CARLOG_PWA; /* в артефакті — кнопка-заглушка для перегляду */
+  sheet(`<h3>${empty ? 'Відновити дані' : 'Резервна копія'}</h3>
+    ${empty ? `<p class="muted small">Якщо в тебе вже є дані CarLOG, відкрий файл резервної копії${canG ? ' або увійди через Google, і все підтягнеться з хмари' : ''}.</p>` : `<p class="muted small">Дані зберігаються лише на цьому пристрої. Час від часу зберігай копію: з нею можна перенести все на новий телефон або відновити після очищення браузера. У файлі всі авто, записи, фото й накладні. Відновлення замінить усі поточні дані на дані з файлу.</p>`}
+    <div class="bak-acts">${empty ? '' : '<button type="button" class="att-add" id="bakOut">Зберегти копію</button>'}<button type="button" class="att-add" id="bakIn">Відновити з файлу</button>${canG ? '<button type="button" class="att-add g-btn" id="bakG"><svg viewBox="0 0 24 24" aria-hidden="true" class="g-ico"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.6l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Увійти через Google</button>' : ''}</div>
     <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`, el => {
-    el.querySelector('#bakOut').onclick = async () => { const b = el.querySelector('#bakOut'); b.textContent = 'Готую файл…';
+    el.querySelector('#bakG')?.addEventListener('click', async () => { if (!C) return toast('Вхід через Google працює в застосунку CarLOG'); const b = el.querySelector('#bakG'); b.disabled = true; b.lastChild.textContent = 'Відкриваю Google…';
+      try { await C.signIn(); } catch (e) { b.disabled = false; b.lastChild.textContent = 'Увійти через Google'; toast('Не вдалося почати вхід'); } });
+    if (el.querySelector('#bakOut')) el.querySelector('#bakOut').onclick = async () => { const b = el.querySelector('#bakOut'); b.textContent = 'Готую файл…';
       try { const r = await window.CarlogBackup.export(); if (r !== 'cancel') toast('Копію збережено'); } catch (e) { toast('Не вдалося зберегти копію'); } b.textContent = 'Зберегти копію'; };
     el.querySelector('#bakIn').onclick = () => { const inp = fileInput(); inp.accept = 'application/json,.json';
       inp.onchange = () => { const f = inp.files[0]; if (!f) return;
@@ -2253,7 +2258,7 @@ $('#importFile').addEventListener('change', async e => {
 
 /* ---------- events ---------- */
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
-$('#addAny')?.addEventListener('click', () => pickCategory());
+$('#addAny')?.addEventListener('click', () => { if (!D.cars.length) return carSheet(); pickCategory(); });
 $('#carSwitch').addEventListener('click', pickCarSheet);
 $('#setBtn').addEventListener('click', settingsSheet);
 function actHandler(e) {
@@ -2299,6 +2304,7 @@ function actHandler(e) {
     case 'tire-edit': return tireSheet((c.tires || []).find(t => t.id === id));
     case 'plan-edit': return planSheet(c.plan.find(p => p.id === id));
     case 'car-pick': if (id !== c.id) { setActive(id); return render(); } return carInfo(c);
+    case 'bak-open': return backupSheet();
     case 'car-new': return carSheet();
     case 'car-edit': if (id && id !== c.id) { setActive(id); render(); } return carSheet(car());
     case 'car-del': return carDelSheet(c);
