@@ -1033,7 +1033,7 @@ function fuelSheet(x) {
       if (nextB) nextB.hidden = !(okN && !busyN);
       if (!status || f.classList.contains('fs-manual')) return;
       status.textContent = busyN ? 'Розпізнаю фото… Якщо інтернет повільний, це може зайняти до хвилини.'
-        : Object.values(st).includes('fail') ? 'Одне з фото не вдалося розпізнати — натисни на нього, щоб сфотографувати ще раз, або натисни «Далі» й допиши вручну.'
+        : Object.values(st).includes('fail') ? (Object.keys(st).filter(k => st[k] === 'fail').map(k => notes[k]).find(n => /^(Помилка|Ключ|Забагато)/.test(n || '')) || 'Одне з фото не вдалося розпізнати — натисни на нього, щоб сфотографувати ще раз, або натисни «Далі» й допиши вручну.')
         : okN === 2 ? 'Готово! Натисни «Далі», щоб перевірити поля.'
         : okN ? 'Додай друге фото або натисни «Далі».'
         : 'Сфотографуй чек або табло колонки й одометр — поля заповняться самі. Потім перевір і збережи.'; };
@@ -1069,7 +1069,7 @@ Reply with only JSON: {"km":number|null,"note":string|null}. Put null if you can
         setSlot(slot, got ? 'ok' : 'fail', got ? name : `${name}: не розпізнано`);
       } catch (e) {
         if (shots[k] !== img) return;
-        notes[k] = e && e.code === 'not_granted' ? 'Розпізнавання не дозволено — заповни поля вручну.' : e && e.code === 'rate_limited' ? 'Забагато запитів, спробуй трохи пізніше.' : '';
+        notes[k] = e && e.code === 'not_granted' ? 'Розпізнавання не дозволено — заповни поля вручну.' : e && e.code === 'rate_limited' ? 'Забагато запитів, спробуй трохи пізніше.' : e && e.code === 'bad_key' ? 'Ключ Gemini не приймається — перевір його в налаштуваннях. (' + e.message + ')' : e && e.message ? 'Помилка розпізнавання: ' + e.message : '';
         setSlot(slot, 'fail', `${name}: помилка, натисни ще раз`);
       }
     }
@@ -1480,7 +1480,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.4.3 · бета';
+const APP_VER = '0.4.4 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;

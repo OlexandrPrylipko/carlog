@@ -29,15 +29,26 @@
     async limits() { return { images: !!localStorage.getItem(KEY) }; },
     async json(prompt, opts = {}) {
       const key = localStorage.getItem(KEY); if (!key) throw new Error('no key');
-      const model = localStorage.getItem(MODEL) || 'gemini-2.5-flash';
       const parts = [{ text: prompt }];
       for (const im of opts.images || []) parts.push({ inline_data: { mime_type: im.type || 'image/jpeg', data: await b64(im) } });
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }) });
-      if (!r.ok) throw new Error(r.status === 429 ? '429 rate' : 'gemini ' + r.status);
-      const j = await r.json(); const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-      return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } });
+      /* Google поступово вимикає старі моделі (і для нових ключів вони дають 404) — пробуємо по черзі й запам'ятовуємо робочу */
+      const saved = localStorage.getItem(MODEL), list = [...new Set([saved, 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
+      let last = '';
+      for (const model of list) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body });
+        if (r.ok) {
+          if (saved !== model) localStorage.setItem(MODEL, model);
+          const j = await r.json(); const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+          return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+        }
+        let msg = ''; try { msg = (await r.json())?.error?.message || ''; } catch (e) {}
+        last = `Gemini ${r.status}${msg ? ': ' + msg.slice(0, 120) : ''}`;
+        if (r.status === 404 || (r.status === 400 && /model|not found|not supported|no longer/i.test(msg))) { if (saved === model) localStorage.removeItem(MODEL); continue; }
+        const err = new Error(last); if (r.status === 429) err.code = 'rate_limited'; if (r.status === 400 || r.status === 401 || r.status === 403) err.code = 'bad_key'; throw err;
+      }
+      throw new Error(last || 'Gemini: немає доступної моделі');
     }
   };
   window.claude = { use: async name => name === 'assets' ? assets : name === 'sample' ? sample : null };
@@ -70,7 +81,7 @@
   /* Автооновлення: під час кожного запуску / повернення в застосунок (не частіше ніж раз на 10 хв) перевіряємо, чи на сайті є новіша версія.
      (На iPhone застосунок часто не закривається, а «прокидається» — це теж вважаємо запуском.)
      Якщо нічого не редагується — тихо перезавантажується, інакше показує плашку «Оновити». */
-  const BUILD = '202612182253', DAY = 10 * 60e3, LK = 'carlog.updCheck';
+  const BUILD = '202612281020', DAY = 10 * 60e3, LK = 'carlog.updCheck';
   const busy = () => !document.getElementById('modal')?.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const banner = () => {
     if (document.getElementById('updBar')) return;
