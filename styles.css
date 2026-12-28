@@ -1442,3 +1442,4 @@ div.st-tank b{color:var(--ink)}
 :root[data-theme=light] .welcome-img.wi-d{display:none}:root[data-theme=light] .welcome-img.wi-l{display:block}
 :root[data-theme=dark] .welcome-img.wi-l{display:none}:root[data-theme=dark] .welcome-img.wi-d{display:block}
 .welcome-img.wi-l{mix-blend-mode:multiply}
+.sheet .rec-src{display:grid;grid-template-columns:1fr 1fr;margin:2px 0 14px}.sheet .rec-src button{min-height:36px;width:auto}

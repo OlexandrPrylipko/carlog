@@ -33,19 +33,22 @@
       for (const im of opts.images || []) parts.push({ inline_data: { mime_type: im.type || 'image/jpeg', data: await b64(im) } });
       const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } });
       /* Google поступово вимикає старі моделі (і для нових ключів вони дають 404) — пробуємо по черзі й запам'ятовуємо робочу */
-      const saved = localStorage.getItem(MODEL), list = [...new Set([saved, 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
+      /* швидка модель першою (Flash-Lite: майже без «роздумів», відповідає в рази швидше); недоступні моделі запам'ятовуємо й пропускаємо */
+      const BAD = 'carlog.geminiBad'; let bad = []; try { bad = JSON.parse(localStorage.getItem(BAD) || '[]'); } catch (e) {}
+      const all = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash'], list = all.filter(m => !bad.includes(m));
+      if (!list.length) { localStorage.removeItem(BAD); list.push(...all); }
       let last = '';
       for (const model of list) {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body });
         if (r.ok) {
-          if (saved !== model) localStorage.setItem(MODEL, model);
+          localStorage.setItem(MODEL, model);
           const j = await r.json(); const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
           return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ''));
         }
         let msg = ''; try { msg = (await r.json())?.error?.message || ''; } catch (e) {}
         last = `Gemini ${r.status}${msg ? ': ' + msg.slice(0, 120) : ''}`;
-        if (r.status === 404 || (r.status === 400 && /model|not found|not supported|no longer/i.test(msg))) { if (saved === model) localStorage.removeItem(MODEL); continue; }
+        if (r.status === 404 || (r.status === 400 && /model|not found|not supported|no longer/i.test(msg))) { bad.push(model); localStorage.setItem(BAD, JSON.stringify(bad)); continue; }
         const err = new Error(last); if (r.status === 429) err.code = 'rate_limited'; if (r.status === 400 || r.status === 401 || r.status === 403) err.code = 'bad_key'; throw err;
       }
       throw new Error(last || 'Gemini: немає доступної моделі');
@@ -81,7 +84,7 @@
   /* Автооновлення: під час кожного запуску / повернення в застосунок (не частіше ніж раз на 10 хв) перевіряємо, чи на сайті є новіша версія.
      (На iPhone застосунок часто не закривається, а «прокидається» — це теж вважаємо запуском.)
      Якщо нічого не редагується — тихо перезавантажується, інакше показує плашку «Оновити». */
-  const BUILD = '202612281020', DAY = 10 * 60e3, LK = 'carlog.updCheck';
+  const BUILD = '202612281050', DAY = 10 * 60e3, LK = 'carlog.updCheck';
   const busy = () => !document.getElementById('modal')?.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const banner = () => {
     if (document.getElementById('updBar')) return;
