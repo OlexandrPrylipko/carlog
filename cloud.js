@@ -44,7 +44,7 @@
   const notify = () => { status.pending = queue.length + upQ.length; listeners.forEach(f => { try { f(status); } catch (e) {} }); };
 
   const rows = col => Object.values(cache.recs).filter(r => r.col === col && !r.deleted);
-  const snap = (col, fromCache) => ({ docs: rows(col).map(r => ({ id: r.id, data: () => JSON.parse(JSON.stringify(r.data)) })), metadata: { fromCache } });
+  const snap = (col, fromCache) => ({ docs: rows(col).map(r => ({ id: r.id, data: () => ({ ...JSON.parse(JSON.stringify(r.data)), ...(r.owner ? { _by: r.owner } : {}) }) })), metadata: { fromCache } });
   const emit = (col, fromCache = false) => {
     if (col === 'settings') { if (settingsSub) { const r = user && cache.recs['settings/' + user.id]; settingsSub({ exists: !!(r && !r.deleted), data: () => JSON.parse(JSON.stringify(r?.data || {})), metadata: { fromCache } }); } }
     else (subs[col] || []).forEach(f => f(snap(col, fromCache)));
@@ -98,16 +98,20 @@
   /* ---------- запис ---------- */
   const apply = r => { const k = r.col + '/' + r.id, old = cache.recs[k];
     if (old?.updated_at && r.updated_at && old.updated_at > r.updated_at && !r._local) return false;
-    cache.recs[k] = { col: r.col, id: r.id, car_id: r.car_id ?? null, data: r.data || {}, deleted: !!r.deleted, updated_at: r.updated_at || old?.updated_at || null }; return true; };
+    cache.recs[k] = { col: r.col, id: r.id, car_id: r.car_id ?? null, owner: r.owner || old?.owner || null, data: r.data || {}, deleted: !!r.deleted, updated_at: r.updated_at || old?.updated_at || null }; return true; };
   const pendingKeys = () => new Set(queue.map(q => q.col + '/' + q.id));
   function write(col, id, data, deleted = false) {
+    if (data && '_by' in data) { data = { ...data }; delete data._by; }
     const car_id = col === 'cars' ? null : col === 'settings' ? null : (data?.carId ?? null);
     const op = { col, id, car_id, data: data || {}, deleted };
     queue = queue.filter(q => !(q.col === col && q.id === id)); queue.push(op); saveQueue();
-    apply({ ...op, updated_at: new Date().toISOString(), _local: true }); saveCache(); emit(col);
+    apply({ ...op, owner: cache.recs[col + '/' + id]?.owner || user?.id || null, updated_at: new Date().toISOString(), _local: true }); saveCache(); emit(col);
     if (!deleted) queueFiles(col, id, data, 'up');
     flush(); notify();
   }
+  // сервер не прийняв зміну (немає прав) — забуваємо її й беремо запис з хмари заново
+  const rejected = op => { queue = queue.filter(q => !(q.col === op.col && q.id === op.id)); saveQueue(); refetch.push(op.col + '/' + op.id); };
+  const refetch = [];
   let flushing = false;
   async function flush() {
     if (flushing || !user || !navigator.onLine || !queue.length) return; flushing = true;
@@ -118,13 +122,23 @@
         const batch = order.slice(i, i + 200).map(({ col, id, car_id, data, deleted }) => ({ col, id, car_id, data, deleted }));
         const cars = batch.filter(b => b.col === 'cars'), rest = batch.filter(b => b.col !== 'cars');
         for (const part of [cars, rest]) { if (!part.length) continue;
-          const { error } = await sb.from('records').upsert(part, { onConflict: 'col,id' });
+          let { error } = await sb.from('records').upsert(part, { onConflict: 'col,id' });
+          // немає прав на якийсь запис (чужий запис у спільному авто) — шлемо по одному, а відхилені прибираємо з черги
+          if (error && part.length > 1 && /row-level security|permission|42501/i.test((error.message || '') + (error.code || ''))) {
+            for (const one of part) { const r1 = await sb.from('records').upsert([one], { onConflict: 'col,id' });
+              if (r1.error && !/row-level security|permission|42501/i.test((r1.error.message || '') + (r1.error.code || ''))) throw r1.error;
+              if (r1.error) rejected(one); }
+            error = null; }
+          else if (error && /row-level security|permission|42501/i.test((error.message || '') + (error.code || ''))) { part.forEach(rejected); error = null; }
           if (error) throw error;
           const done = new Set(part.map(p => p.col + '/' + p.id)); queue = queue.filter(q => !done.has(q.col + '/' + q.id)); saveQueue(); }
       }
       status.error = null;
     } catch (e) { status.error = e?.message || String(e); }
     flushing = false; notify(); pumpUp();
+    if (refetch.length) { const keys = refetch.splice(0); for (const k of keys) { const [col, ...rest] = k.split('/'); const id = rest.join('/');
+      try { const { data } = await sb.from('records').select('col,id,car_id,owner,data,deleted,updated_at').eq('col', col).eq('id', id);
+        if (data && data[0]) { delete cache.recs[k]; apply(data[0]); } else delete cache.recs[k]; saveCache(); emit(col); } catch (e) {} } }
     // поки відправляли, могли з'явитися нові зміни — дошлемо їх
     if (queue.length) setTimeout(flush, status.error ? 10000 : 0);
   }
@@ -134,7 +148,7 @@
     if (!user || !navigator.onLine) return false;
     const since = ls.get(SYNCK, null); let from = 0, max = since; const pend = pendingKeys(); const touched = new Set();
     try {
-      for (;;) { let q = sb.from('records').select('col,id,car_id,data,deleted,updated_at').order('updated_at', { ascending: true }).range(from, from + 999);
+      for (;;) { let q = sb.from('records').select('col,id,car_id,owner,data,deleted,updated_at').order('updated_at', { ascending: true }).range(from, from + 999);
         if (since) q = q.gt('updated_at', since);
         const { data, error } = await q; if (error) throw error;
         for (const r of data) { if (!pend.has(r.col + '/' + r.id)) { apply(r); touched.add(r.col); if (!r.deleted) queueFiles(r.col, r.id, r.data, 'down'); } if (!max || r.updated_at > max) max = r.updated_at; }
@@ -183,9 +197,9 @@
     migrate();
     // спершу показуємо те, що вже є на пристрої, а хмару доганяємо у фоні
     withTimeout(pull(), 20000, false).then(t => { if (t) emitAll(false); notify(); });
-    try { live(); } catch (e) {} flush(); pumpUp();
+    try { live(); } catch (e) {} flush(); pumpUp(); loadMembers();
     // при поверненні в застосунок — догнати зміни з інших пристроїв
-    document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { flush(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); } });
+    document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { flush(); loadMembers(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); } });
     addEventListener('online', async () => { status.online = true; flush(); pumpUp(); pumpDown(); const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); notify(); });
     addEventListener('offline', () => { status.online = false; notify(); });
     setInterval(() => { flush(); pumpUp(); }, 30000);
@@ -200,8 +214,37 @@
     return prevUse(name);
   };
 
+  /* ---------- спільні авто: учасники й запрошення ---------- */
+  const MK = 'carlog.cloud.members', JK = 'carlog.join';
+  let members = ls.get(MK, []);                    // [{car_id,user_id,role,email,name}]
+  const role = car => user && members.find(m => m.car_id === car && m.user_id === user.id)?.role || null;
+  async function loadMembers() {
+    if (!user || !navigator.onLine) return false;
+    try { const { data, error } = await sb.from('car_members').select('car_id,user_id,role,email,name'); if (error) throw error;
+      members = data || []; ls.set(MK, members); purge(); emitAll(false); return true; } catch (e) { return false; }
+  }
+  // авто, до якого більше немає доступу (прибрали або вийшов) — прибираємо з пристрою
+  function purge() {
+    const mine = new Set(members.filter(m => m.user_id === user.id).map(m => m.car_id)); const pend = pendingKeys(); let n = 0;
+    for (const r of Object.values(cache.recs)) { if (r.col !== 'cars' || mine.has(r.id) || r.owner === user.id || pend.has('cars/' + r.id)) continue;
+      for (const [k, x] of Object.entries(cache.recs)) if (x.id === r.id && x.col === 'cars' || x.car_id === r.id) { delete cache.recs[k]; n++; } }
+    if (n) saveCache();
+  }
+  const rpcErr = e => { const m = (e?.message || String(e)); const c = /invite_not_found/.test(m) ? 'not_found' : /invite_used/.test(m) ? 'used' : /invite_expired/.test(m) ? 'expired' : /not_admin/.test(m) ? 'not_admin' : /function .* does not exist|Could not find the function/i.test(m) ? 'no_sql' : 'error';
+    const err = new Error(m); err.code = c; return err; };
+  // посилання-запрошення ?join=… — запам'ятовуємо (людина може ще не бути в акаунті)
+  { const m = location.search.match(/[?&]join=([\w-]{8,64})/); if (m) { ls.set(JK, m[1]); history.replaceState(null, '', location.pathname + location.hash); } }
+
   window.CarlogCloud = {
-    ready, status: () => status, onStatus(f) { listeners.add(f); return () => listeners.delete(f); },
+    ready,
+    role, members: car => members.filter(m => m.car_id === car), loadMembers,
+    pendingJoin: () => ls.get(JK, null), dropJoin: () => ls.del(JK),
+    async createInvite(car) { const { data, error } = await sb.rpc('create_invite', { car }); if (error) throw rpcErr(error);
+      return location.origin + location.pathname + '?join=' + data; },
+    async acceptInvite(code) { const { data, error } = await sb.rpc('accept_invite', { invite: code }); if (error) throw rpcErr(error);
+      ls.del(JK); ls.del(SYNCK); await pull(); await loadMembers(); emitAll(false); return data; },
+    async removeMember(car, uid) { const { error } = await sb.rpc('remove_member', { car, member: uid }); if (error) throw rpcErr(error); await loadMembers(); },
+    async leaveCar(car) { const { error } = await sb.rpc('leave_car', { car }); if (error) throw rpcErr(error); await loadMembers(); }, status: () => status, onStatus(f) { listeners.add(f); return () => listeners.delete(f); },
     user: () => user,
     async signIn() {
       const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
@@ -209,7 +252,7 @@
     },
     async signOut() {
       await sb.auth.signOut().catch(() => {});
-      [CK, QK, UPK, UPQK, SYNCK, LKEY].forEach(ls.del);
+      [CK, QK, UPK, UPQK, SYNCK, LKEY, MK].forEach(ls.del);
       try { await new Promise(ok => { const r = indexedDB.deleteDatabase('carlog'); r.onsuccess = r.onerror = r.onblocked = () => ok(); }); } catch (e) {}
       location.reload();
     },

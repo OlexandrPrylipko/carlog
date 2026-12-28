@@ -45,6 +45,19 @@ async function del(col, id) {
   if (mode === 'local') { D[col] = D[col].filter(x => x.id !== id); Local.save(); render(); return; }
   try { await db.collection(col).doc(id).delete(); } catch (e) { dbFail(e); }
 }
+/* ---------- спільні авто: адмін може все, учасник — лише свої записи (чужі тільки переглядає) ---------- */
+const meId = () => window.CarlogCloud?.user?.()?.id || null;
+const carRole = carId => window.CarlogCloud?.role?.(carId) || null;
+const isAdmin = carId => carRole(carId) !== 'member';
+const canEdit = r => !r || !r._by || !meId() || r._by === meId() || isAdmin(r.carId);
+let roNext = false;
+function roLock(el) {
+  el.classList.add('ro');
+  el.querySelectorAll('input,select,textarea').forEach(i => { i.disabled = true; });
+  el.querySelectorAll('.actions .btn:not([data-x=cancel]), [data-x=del], .att-add, .att-x, .rec-src button').forEach(b => { b.hidden = true; });
+  const c = el.querySelector('.actions [data-x=cancel]'); if (c) c.textContent = 'Закрити';
+  const a = el.querySelector('.actions'); if (a) a.insertAdjacentHTML('beforebegin', '<p class="muted small ro-note">Цей запис додав інший учасник — його можна лише переглядати.</p>');
+}
 async function putSettings() {
   if (mode === 'local') { Local.save(); return; }
   try { await db.doc('meta/settings').set(clean(D.settings)); } catch (e) { dbFail(e); }
@@ -1396,6 +1409,76 @@ function tireSheet(t, replace, asStored) {
       close(); if (await put('cars', { ...car(), tires: [...tires, v] })) toast(replace ? (storedMode ? 'Комплект замінено' : 'Нові шини встановлено') : 'Шини збережено'); };
   });
 }
+/* ---------- доступ до авто для сім'ї ---------- */
+const SHARE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.4.7 2.3 2.4 2.5 4.7"/></svg>';
+function memRow(m, me, admin, demo) {
+  const who = m.name || m.email || 'Учасник', isMe = m.user_id === me;
+  return `<div class="mem-row"><span class="mem-av">${esc(who.trim()[0]?.toUpperCase() || '?')}</span>
+    <span class="mem-who"><b>${esc(who)}${isMe ? ' <i>· ти</i>' : ''}</b>${m.name && m.email ? `<small>${esc(m.email)}</small>` : ''}</span>
+    <span class="mem-role${m.role === 'owner' ? ' adm' : ''}">${m.role === 'owner' ? 'Адмін' : 'Учасник'}</span>
+    ${admin && !isMe && m.role !== 'owner' && !demo ? `<button class="mem-x" data-act="mem-del" data-id="${esc(m.user_id)}" aria-label="Прибрати доступ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</div>`;
+}
+function shareBlock(c) {
+  const C = window.CarlogCloud, head = `<div class="row-head"><h2>Доступ до авто</h2></div>`;
+  if (!C) { /* артефакт: лише вигляд блоку */
+    return head + `<section class="card share-card">${memRow({ user_id: 'me', name: 'Ти', role: 'owner' }, '', true, true)}
+      <p class="muted small share-hint">Поділись авто з родиною: вони бачитимуть усі записи цього авто й зможуть додавати свої.</p>
+      <button type="button" class="btn share-btn" data-act="share">${SHARE_IC}Поділитися</button></section>`;
+  }
+  const u = C.user();
+  if (!u) return head + `<section class="card share-card"><p class="muted small share-hint">Щоб ділитися авто з родиною, увійди через Google — тоді дані будуть у хмарі.</p>
+      <button type="button" class="btn ghost share-btn" data-act="share-login">Увійти</button></section>`;
+  let list = C.members(c.id); const admin = isAdmin(c.id);
+  if (!list.length) { const md = u.user_metadata || {}; list = [{ user_id: u.id, role: 'owner', name: md.full_name || md.name || '', email: u.email }]; }
+  list = [...list].sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1));
+  return head + `<section class="card share-card">${list.map(m => memRow(m, u.id, admin)).join('')}
+    ${admin ? `<p class="muted small share-hint">${list.length > 1 ? 'Учасники бачать усі записи цього авто й додають свої. Редагувати й видаляти можуть лише власні записи.' : 'Поділись авто з родиною: вони бачитимуть усі записи цього авто й зможуть додавати свої.'}</p>
+      <button type="button" class="btn share-btn" data-act="share">${SHARE_IC}Поділитися</button>`
+      : `<p class="muted small share-hint">Ти учасник: бачиш усі записи цього авто, редагувати й видаляти можеш лише свої.</p>
+      <button type="button" class="btn ghost danger-t share-btn" data-act="car-leave">Вийти з авто</button>`}</section>`;
+}
+const shareErr = e => ({ no_sql: 'Спершу потрібно оновити базу даних (SQL з інструкції)', not_admin: 'Ділитися може лише адмін авто', not_found: 'Запрошення не знайдено', used: 'Це запрошення вже використали — попроси нове', expired: 'Запрошення застаріло — попроси нове' }[e?.code] || 'Не вдалося — перевір інтернет');
+async function shareCar(c) {
+  const C = window.CarlogCloud;
+  if (!C) return toast('Ділитися можна в застосунку CarLOG');
+  if (!C.user()) return accountSheet();
+  if (!navigator.onLine) return toast('Немає мережі — не вдалося створити запрошення');
+  let url; try { url = await C.createInvite(c.id); } catch (e) { return toast(shareErr(e)); }
+  const text = `Запрошую до авто «${carName(c)}» у CarLOG. Відкрий посилання й увійди через Google:`;
+  sheet(`<h3>Поділитися авто</h3>
+    <p class="muted small">Надішли це посилання тому, кому хочеш дати доступ. Воно одноразове й діє 7 днів.</p>
+    <div class="share-link"><input readonly value="${esc(url)}" aria-label="Посилання-запрошення"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Закрити</button><span class="sp"></span>
+      <button type="button" class="btn ghost" id="shCopy">Копіювати</button>${navigator.share ? '<button type="button" class="btn" id="shGo">Надіслати</button>' : ''}</div>`, el => {
+    el.querySelector('#shCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Посилання скопійовано'); } catch (e) { const i = el.querySelector('input'); i.select(); document.execCommand?.('copy'); toast('Посилання скопійовано'); } };
+    const g = el.querySelector('#shGo'); if (g) g.onclick = async () => { try { await navigator.share({ title: 'CarLOG', text, url }); close(); } catch (e) {} };
+  });
+}
+function memDelSheet(c, uid) {
+  const m = window.CarlogCloud?.members(c.id).find(x => x.user_id === uid); if (!m) return;
+  sheet(`<h3>Прибрати доступ?</h3><p class="muted small">${esc(m.name || m.email || 'Учасник')} більше не бачитиме «${esc(carName(c))}». Записи, які він додав, залишаться.</p>
+    <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Скасувати</button><span class="sp"></span><button type="button" class="btn danger" id="mdGo">Прибрати</button></div>`, el => {
+    el.querySelector('#mdGo').onclick = async () => { close(); try { await window.CarlogCloud.removeMember(c.id, uid); toast('Доступ прибрано'); render(); } catch (e) { toast(shareErr(e)); } };
+  });
+}
+function leaveSheet(c) {
+  sheet(`<h3>Вийти з авто?</h3><p class="muted small">«${esc(carName(c))}» зникне з твого застосунку. Твої записи залишаться в авто. Повернутись можна за новим запрошенням.</p>
+    <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Скасувати</button><span class="sp"></span><button type="button" class="btn danger" id="lvGo">Вийти</button></div>`, el => {
+    el.querySelector('#lvGo').onclick = async () => { close(); try { await window.CarlogCloud.leaveCar(c.id); toast('Ти вийшов з авто'); render(); } catch (e) { toast(shareErr(e)); } };
+  });
+}
+/* відкрили посилання-запрошення ?join=… */
+async function joinFlow() {
+  const C = window.CarlogCloud; if (!C?.pendingJoin) return; await C.ready; const code = C.pendingJoin(); if (!code) return;
+  if (!C.user()) return sheet(`<h3>Тебе запросили до авто</h3><p class="muted small">Увійди через Google — і авто з усіма записами з'явиться у твоєму CarLOG.</p>
+    <div class="actions"><button type="button" class="btn ghost" id="jnNo">Не зараз</button><span class="sp"></span><button type="button" class="btn" id="jnIn">Увійти</button></div>`, el => {
+    el.querySelector('#jnNo').onclick = () => { C.dropJoin(); close(); };
+    el.querySelector('#jnIn').onclick = async () => { try { await C.signIn(); } catch (e) { toast('Не вдалося почати вхід'); } };
+  });
+  try { const id = await C.acceptInvite(code); setActive(id); render(); const x = D.cars.find(k => k.id === id); toast(x ? `Тепер у тебе є доступ до «${carName(x)}»` : 'Доступ отримано'); }
+  catch (e) { C.dropJoin(); toast(shareErr(e)); }
+}
+setTimeout(joinFlow, 600);
 function viewCar() {
   const c = car();
   const odoAll = odoList(c), edI = odoEditable(c);
@@ -1407,6 +1490,7 @@ function viewCar() {
       <button class="cp-edit" data-act="car-edit" data-id="${esc(x.id)}" aria-label="Редагувати авто"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
       ${carThumb(x)}</div>`).join('')}
     <button class="car-pill add" data-act="car-new">+ Додати авто</button></div>
+  ${shareBlock(c)}
   ${viewDocs()}
   ${parkBlock(c)}
   ${finesBlock(c)}
@@ -1460,8 +1544,8 @@ function fuelInfo(x) {
 function carInfo(c) {
   sheet(`<div class="doc-head"><b>${esc(carName(c))}</b></div>
     <dl class="kv kv-lines"><dt>Рік</dt><dd>${esc(c.year || '—')}</dd><dt>Двигун</dt><dd>${esc(engineStr(c) || '—')}</dd><dt>Номер</dt><dd>${esc(c.plate || '—')}</dd><dt>VIN</dt><dd class="vin-dd">${esc(c.vin || '—')}</dd>${c.buyDate ? `<dt>Куплено</dt><dd>${fmtD(c.buyDate)}${c.buyKm != null ? ' · ' + esc(km(c.buyKm)) : ''}</dd>` : ''}</dl>
-    <div class="actions"><button type="button" class="btn ghost" id="ciEd">Редагувати</button><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
-    el.querySelector('#ciEd').onclick = () => { close(); setTimeout(() => carSheet(car()), 50); };
+    <div class="actions">${isAdmin(c.id) ? '<button type="button" class="btn ghost" id="ciEd">Редагувати</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+    if (el.querySelector('#ciEd')) el.querySelector('#ciEd').onclick = () => { close(); setTimeout(() => carSheet(car()), 50); };
   });
 }
 function viewMaint() { const c = car(); return `${tiresBlock(c)}${washBlock(c)}`; }
@@ -1482,7 +1566,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.5.0 · бета';
+const APP_VER = '0.6.0 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1610,6 +1694,7 @@ function sheet(html, onMount) {
   m.onclick = e => { if (e.target === m || e.target.closest('[data-x=cancel]')) close(); };
   autoIcons(m.querySelector('.sheet'));
   onMount?.(m.querySelector('.sheet'));
+  if (roNext) { roNext = false; roLock(m.querySelector('.sheet')); }
 }
 function close() { galSheetOn = false; galOrder = null; const m = $('#modal'); m.hidden = true; m.innerHTML = ''; document.body.classList.remove('lock'); }
 const ALLOW_FUTURE = false;
@@ -1860,13 +1945,13 @@ function recSheet(r) {
   const PH = 'Напр. скрипить підшипник переднього колеса';
   sheet(`<form><h3>${isNew ? 'Новий запис' : mine ? 'Моя замітка' : 'Порада СТО'}</h3>
     <div class="km-seg rec-src" role="tablist"><button type="button" data-src="me"${mine ? ' class="on"' : ''}>Моя замітка</button><button type="button" data-src="sto"${mine ? '' : ' class="on"'}>Порада СТО</button></div>
-    ${input('date', 'Дата', r.date, 'date')}<label><span class="rec-q">${mine ? 'Що помітив' : 'Що зробити'}</span><textarea name="text" rows="3" required placeholder="${mine ? PH : ''}">${esc(r.text)}</textarea></label>${input('note', 'Примітка', r.note)}${acts(!isNew)}</form>`, el => {
+    ${input('date', 'Дата', r.date, 'date')}<label><span class="rec-q">${mine ? 'Що помітив' : 'Що зробити'}</span><textarea name="text" rows="3" required placeholder="${mine ? PH : ''}">${esc(r.text)}</textarea></label><div class="rec-note"${mine ? ' hidden' : ''}>${input('note', 'Примітка', r.note)}</div>${acts(!isNew)}</form>`, el => {
     el.querySelectorAll('.rec-src button').forEach(b => b.onclick = () => { mine = b.dataset.src === 'me';
       el.querySelectorAll('.rec-src button').forEach(x => x.classList.toggle('on', x === b));
-      el.querySelector('.rec-q').textContent = mine ? 'Що помітив' : 'Що зробити'; el.querySelector('textarea[name=text]').placeholder = mine ? PH : ''; });
+      el.querySelector('.rec-q').textContent = mine ? 'Що помітив' : 'Що зробити'; el.querySelector('.rec-note').hidden = mine; el.querySelector('textarea[name=text]').placeholder = mine ? PH : ''; });
     armDelete(el, () => del('recs', r.id));
     el.querySelector('form').onsubmit = e => { e.preventDefault(); const f = e.target;
-      const v = { ...r, id: r.id || uid(), carId: r.carId || car().id, date: f.date.value, text: f.text.value.trim(), note: f.note.value.trim() }; if (mine) v.src = 'me'; else delete v.src;
+      const v = { ...r, id: r.id || uid(), carId: r.carId || car().id, date: f.date.value, text: f.text.value.trim() }; if (mine) v.src = 'me'; else { v.note = f.note.value.trim(); delete v.src; }
       if (!v.text) return toast(mine ? 'Опиши, що помітив' : 'Опиши роботу');
       close(); put('recs', v); };
   });
@@ -2271,6 +2356,8 @@ $('#carSwitch').addEventListener('click', pickCarSheet);
 $('#setBtn').addEventListener('click', settingsSheet);
 function actHandler(e) {
   const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id, c = car();
+  { const col = { 'svc-edit': 'services', 'svc-open': 'services', 'rec-edit': 'recs', 'wash-open': 'expenses', 'exp-edit': 'expenses', 'fuel-edit': 'fuel', 'fuel-info': 'fuel', 'doc-open': 'docs', 'doc-edit': 'docs' }[b.dataset.act];
+    roNext = !!(col && id && !canEdit(D[col].find(x => x.id === id))); }
   switch (b.dataset.act) {
     case 'odo': return odoSheet();
     case 'odo-fix': { const i = odoEditable(c); if (i != null) odoEditSheet(c, i); return; }
@@ -2314,8 +2401,12 @@ function actHandler(e) {
     case 'car-pick': if (id !== c.id) { setActive(id); return render(); } return carInfo(c);
     case 'bak-open': return backupSheet();
     case 'car-new': return carSheet();
-    case 'car-edit': if (id && id !== c.id) { setActive(id); render(); } return carSheet(car());
-    case 'car-del': return carDelSheet(c);
+    case 'car-edit': if (id && id !== c.id) { setActive(id); render(); } if (!isAdmin(car().id)) roNext = true; return carSheet(car());
+    case 'car-del': return isAdmin(c.id) ? carDelSheet(c) : leaveSheet(c);
+    case 'share': return shareCar(c);
+    case 'share-login': return accountSheet();
+    case 'mem-del': return memDelSheet(c, id);
+    case 'car-leave': return leaveSheet(c);
     case 'copy-vin': navigator.clipboard?.writeText(c.vin).then(() => { b.classList.add('copied'); setTimeout(() => b.classList.remove('copied'), 1500); toast('VIN скопійовано'); }, () => toast(c.vin)); return;
     case 'photo': return pickPhoto();
     case 'odo-all': odoShowAll = !odoShowAll; return render();
@@ -2382,7 +2473,7 @@ $('#view').addEventListener('click', actHandler);
 $('#modal').addEventListener('click', e => { if (e.target.closest('.galsheet [data-act], .galacts [data-act]')) actHandler(e); });
 $('#view').addEventListener('change', e => {
   const t = e.target; if (t.dataset.act !== 'rec-toggle') return;
-  const r = D.recs.find(x => x.id === t.dataset.id); if (!r) return; put('recs', { ...r, done: t.checked }); toast(t.checked ? 'Позначено як виконане' : 'Повернуто у відкриті');
+  const r = D.recs.find(x => x.id === t.dataset.id); if (!r) return; if (!canEdit(r)) { t.checked = !t.checked; return toast('Не можна змінити запис іншого учасника'); } put('recs', { ...r, done: t.checked }); toast(t.checked ? 'Позначено як виконане' : 'Повернуто у відкриті');
 });
 document.addEventListener('keydown', e => { if (gal && !$('#viewer').hidden && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { galStep(e.key === 'ArrowLeft' ? -1 : 1); return; } if (e.key !== 'Escape') return; if (!$('#viewer').hidden) closeViewer(); else if (!$('#modal').hidden) close(); });
 let toastT; function toast(msg) {

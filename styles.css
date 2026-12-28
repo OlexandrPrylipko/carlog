@@ -1443,3 +1443,26 @@ div.st-tank b{color:var(--ink)}
 :root[data-theme=dark] .welcome-img.wi-l{display:none}:root[data-theme=dark] .welcome-img.wi-d{display:block}
 .welcome-img.wi-l{mix-blend-mode:multiply}
 .sheet .rec-src{display:grid;grid-template-columns:1fr 1fr;margin:2px 0 14px}.sheet .rec-src button{min-height:36px;width:auto}
+.rec-note[hidden]{display:none}
+/* доступ до авто (сім'я) */
+.share-card{padding:6px 16px 16px}
+.mem-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mem-av{flex:0 0 36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--brand) 18%,transparent);color:var(--brand)}
+.mem-who{flex:1;min-width:0;display:flex;flex-direction:column}
+.mem-who b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mem-who i{font-style:normal;font-weight:400;opacity:.6}
+.mem-who small{opacity:.6;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mem-role{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);opacity:.8;white-space:nowrap}
+.mem-role.adm{border-color:transparent;background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand);opacity:1}
+.mem-x{width:32px;height:32px;border-radius:50%;border:0;background:transparent;color:inherit;opacity:.55;display:grid;place-items:center;cursor:pointer}
+.mem-x:hover{opacity:1}
+.mem-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.share-hint{margin:12px 0 12px}
+.share-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.share-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.share-btn.danger-t{color:#e5484d}
+.share-link input{width:100%;font-size:14px}
+.sheet.ro input:disabled,.sheet.ro select:disabled,.sheet.ro textarea:disabled{opacity:1;-webkit-text-fill-color:currentColor;cursor:default}
+.sheet .ro-note{margin:10px 0 0}
+@media(min-width:1000px){.share-card .share-btn{width:auto;padding-left:22px;padding-right:22px}}
+.sheet.ro [hidden]{display:none!important}
