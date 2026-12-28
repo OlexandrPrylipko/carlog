@@ -1466,3 +1466,8 @@ div.st-tank b{color:var(--ink)}
 .sheet .ro-note{margin:10px 0 0}
 @media(min-width:1000px){.share-card .share-btn{width:auto;padding-left:22px;padding-right:22px}}
 .sheet.ro [hidden]{display:none!important}
+.sheet .car-share,.sheet .share-btn{display:inline-flex;align-items:center;gap:8px;width:auto}
+.sheet .car-share svg,.sheet .share-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sheet .acc-car{margin:-6px 0 6px}
+.sheet .share-list .share-hint{margin:14px 0 4px}
+.sheet .share-list .mem-row:last-of-type{border-bottom:0}
