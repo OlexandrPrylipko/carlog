@@ -1444,13 +1444,16 @@ async function shareCar(c) {
   if (!C.user()) return accountSheet();
   if (!navigator.onLine) return toast('Немає мережі — не вдалося створити запрошення');
   let url; try { url = await C.createInvite(c.id); } catch (e) { return toast(shareErr(e)); }
-  const text = `Запрошую до авто «${carName(c)}» у CarLOG. Відкрий посилання й увійди через Google:`;
+  const code = (url.split('join=')[1] || '').toUpperCase();
+  const text = `Запрошую до авто «${carName(c)}» у CarLOG. Код запрошення: ${code} — введи його в CarLOG: «Різне» → «Маю код запрошення». Або відкрий посилання:`;
   sheet(`<h3>Поділитися авто</h3>
-    <p class="muted small">Надішли це посилання тому, кому хочеш дати доступ. Воно одноразове й діє 7 днів.</p>
+    <p class="muted small">Надішли код або посилання тому, кому хочеш дати доступ. Діє один раз, 7 днів.</p>
+    <div class="share-code" aria-label="Код запрошення">${esc(code)}</div>
+    <p class="muted small share-code-hint">Ввести код: CarLOG → «Різне» → «Маю код запрошення»</p>
     <div class="share-link"><input readonly value="${esc(url)}" aria-label="Посилання-запрошення"></div>
     <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Закрити</button><span class="sp"></span>
       <button type="button" class="btn ghost" id="shCopy">Копіювати</button>${navigator.share ? '<button type="button" class="btn" id="shGo">Надіслати</button>' : ''}</div>`, el => {
-    el.querySelector('#shCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Посилання скопійовано'); } catch (e) { const i = el.querySelector('input'); i.select(); document.execCommand?.('copy'); toast('Посилання скопійовано'); } };
+    el.querySelector('#shCopy').onclick = async () => { try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Скопійовано'); } catch (e) { const i = el.querySelector('input'); i.select(); document.execCommand?.('copy'); toast('Посилання скопійовано'); } };
     const g = el.querySelector('#shGo'); if (g) g.onclick = async () => { try { await navigator.share({ title: 'CarLOG', text, url }); close(); } catch (e) {} };
   });
 }
@@ -1465,6 +1468,24 @@ function leaveSheet(c) {
   sheet(`<h3>Вийти з авто?</h3><p class="muted small">«${esc(carName(c))}» зникне з твого застосунку. Твої записи залишаться в авто. Повернутись можна за новим запрошенням.</p>
     <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Скасувати</button><span class="sp"></span><button type="button" class="btn danger" id="lvGo">Вийти</button></div>`, el => {
     el.querySelector('#lvGo').onclick = async () => { close(); try { await window.CarlogCloud.leaveCar(c.id); toast('Ти вийшов з авто'); render(); } catch (e) { toast(shareErr(e)); } };
+  });
+}
+/* приєднатися за кодом запрошення */
+function codeSheet() {
+  const C = window.CarlogCloud;
+  sheet(`<form><h3>Код запрошення</h3><p class="muted small">Введи код, який тобі надіслали, — і авто з усіма записами з'явиться у твоєму CarLOG.</p>
+    <input name="code" class="code-in" required maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="Напр. K7M2QX" aria-label="Код запрошення">
+    ${C && !C.user() ? '<p class="muted small">Після цього треба буде увійти через Google.</p>' : ''}
+    <div class="actions"><button type="button" class="btn ghost" data-x="cancel">Скасувати</button><span class="sp"></span><button class="btn">Приєднатися</button></div></form>`, el => {
+    const f = el.querySelector('form'); setTimeout(() => f.code.focus(), 50);
+    f.onsubmit = async e => { e.preventDefault(); const code = f.code.value.trim().replace(/\s+/g, '');
+      if (!code) return;
+      if (!C) { close(); return toast('Приєднатися можна в застосунку CarLOG'); }
+      if (!navigator.onLine) return toast('Немає мережі');
+      C.setJoin(code);
+      if (!C.user()) { try { await C.signIn(); } catch (e2) { toast('Не вдалося почати вхід'); } return; }
+      const b = f.querySelector('.actions .btn:not(.ghost)'); if (b) { b.disabled = true; b.textContent = 'Приєдную…'; }
+      close(); joinFlow(); };
   });
 }
 /* відкрили посилання-запрошення ?join=… */
@@ -1490,6 +1511,7 @@ function viewCar() {
       <button class="cp-edit" data-act="car-edit" data-id="${esc(x.id)}" aria-label="Редагувати авто"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
       ${carThumb(x)}</div>`).join('')}
     <button class="car-pill add" data-act="car-new">+ Додати авто</button></div>
+  <button type="button" class="join-link" data-act="join-code">Маю код запрошення</button>
   ${viewDocs()}
   ${parkBlock(c)}
   ${finesBlock(c)}
@@ -1565,7 +1587,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.6.1 · бета';
+const APP_VER = '0.6.2 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1592,7 +1614,7 @@ function stateView() {
   if (mode === 'error') return '<div class="empty big">Немає доступу до даних цієї сторінки.</div>';
   if (!D.cars.length) { const w = WELCOME[view === 'docs' ? 'car' : view] || WELCOME.home;
     return `<div class="welcome"><img class="welcome-img${w[3] ? ' wi-d' : ''}" src="${w[0]}" alt="">${w[3] ? `<img class="welcome-img wi-l" src="${w[3]}" alt="">` : ''}<h2>${w[1]}</h2><p>${w[2]}</p><button class="btn" data-act="car-new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Додати автомобіль</button>
-      <div class="welcome-links"><button type="button" class="link" data-act="bak-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Відновити з бекапу</button></div>
+      <div class="welcome-links"><button type="button" class="link" data-act="bak-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Відновити з бекапу</button><button type="button" class="link" data-act="join-code"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>Маю код запрошення</button></div>
       <div class="welcome-feats"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Додавання за 1 хвилину</span><i></i><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>Статистика та графіки</span><i></i><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Нагадування про документи</span></div></div>`; }
   return '';
 }
@@ -2402,6 +2424,7 @@ function actHandler(e) {
     case 'plan-edit': return planSheet(c.plan.find(p => p.id === id));
     case 'car-pick': if (id !== c.id) { setActive(id); return render(); } return carInfo(c);
     case 'bak-open': return backupSheet();
+    case 'join-code': return codeSheet();
     case 'car-new': return carSheet();
     case 'car-edit': if (id && id !== c.id) { setActive(id); render(); } if (!isAdmin(car().id)) roNext = true; return carSheet(car());
     case 'car-del': return isAdmin(c.id) ? carDelSheet(c) : leaveSheet(c);

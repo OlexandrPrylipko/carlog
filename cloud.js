@@ -221,7 +221,11 @@
   async function loadMembers() {
     if (!user || !navigator.onLine) return false;
     try { const { data, error } = await sb.from('car_members').select('car_id,user_id,role,email,name'); if (error) throw error;
-      members = data || []; ls.set(MK, members); purge(); emitAll(false); return true; } catch (e) { return false; }
+      members = data || []; ls.set(MK, members); purge();
+      // з'явилось нове спільне авто (запрошення прийняли в іншому браузері) — його старі записи звичайна синхронізація не підтягне, тож тягнемо все заново
+      const have = new Set(Object.values(cache.recs).filter(r => r.col === 'cars').map(r => r.id));
+      if (members.some(m => m.user_id === user.id && !have.has(m.car_id))) { ls.del(SYNCK); await pull(); }
+      emitAll(false); return true; } catch (e) { return false; }
   }
   // авто, до якого більше немає доступу (прибрали або вийшов) — прибираємо з пристрою
   function purge() {
@@ -233,12 +237,12 @@
   const rpcErr = e => { const m = (e?.message || String(e)); const c = /invite_not_found/.test(m) ? 'not_found' : /invite_used/.test(m) ? 'used' : /invite_expired/.test(m) ? 'expired' : /not_admin/.test(m) ? 'not_admin' : /function .* does not exist|Could not find the function/i.test(m) ? 'no_sql' : 'error';
     const err = new Error(m); err.code = c; return err; };
   // посилання-запрошення ?join=… — запам'ятовуємо (людина може ще не бути в акаунті)
-  { const m = location.search.match(/[?&]join=([\w-]{8,64})/); if (m) { ls.set(JK, m[1]); history.replaceState(null, '', location.pathname + location.hash); } }
+  { const m = location.search.match(/[?&]join=([\w-]{6,64})/); if (m) { ls.set(JK, m[1]); history.replaceState(null, '', location.pathname + location.hash); } }
 
   window.CarlogCloud = {
     ready,
     role, members: car => members.filter(m => m.car_id === car), loadMembers,
-    pendingJoin: () => ls.get(JK, null), dropJoin: () => ls.del(JK),
+    pendingJoin: () => ls.get(JK, null), dropJoin: () => ls.del(JK), setJoin: code => ls.set(JK, code),
     async createInvite(car) { const { data, error } = await sb.rpc('create_invite', { car }); if (error) throw rpcErr(error);
       return location.origin + location.pathname + '?join=' + data; },
     async acceptInvite(code) { const { data, error } = await sb.rpc('accept_invite', { invite: code }); if (error) throw rpcErr(error);

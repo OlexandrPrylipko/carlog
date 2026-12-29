@@ -1471,3 +1471,8 @@ div.st-tank b{color:var(--ink)}
 .sheet .acc-car{margin:-6px 0 6px}
 .sheet .share-list .share-hint{margin:14px 0 4px}
 .sheet .share-list .mem-row:last-of-type{border-bottom:0}
+/* код запрошення */
+.sheet .share-code{font:700 32px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-align:center;padding:16px 8px;margin:10px 0 6px;border-radius:14px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);user-select:all}
+.sheet .share-code-hint{text-align:center;margin:0 0 12px}
+.sheet .code-in{width:100%;font:600 24px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.15em;text-align:center;text-transform:uppercase;margin:6px 0 4px}
+.join-link{display:block;margin:10px auto 0;background:none;border:0;color:var(--brand);font-weight:600;font-size:15px;cursor:pointer;padding:6px}
