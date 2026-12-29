@@ -1587,7 +1587,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.6.2 · бета';
+const APP_VER = '0.7.0 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1619,6 +1619,75 @@ function stateView() {
   return '';
 }
 let onbSeen = false;
+/* ---------- сповіщення: підсумок по авто для нагадувань (ТО, документи) ---------- */
+function alertsOf(c) {
+  const rs = (c.plan || []).map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null && r.dueKm != null);
+  let kmLeft = null, dueKm = null, what = '';
+  if (rs.length) {
+    kmLeft = Math.min(...rs.map(r => r.kLeft)); const batch = rs.filter(r => r.kLeft <= kmLeft + 1000);
+    dueKm = Math.min(...batch.map(r => r.dueKm));
+    const names = batch.map(r => PLAN_PHRASE[r.p.id] || r.p.name.toLowerCase());
+    what = names.length > 1 ? names.slice(0, -1).join(', ') + ' та ' + names[names.length - 1] : names[0] || '';
+  }
+  const docs = docGroups(c).map(g => ({ k: g.key, name: g.name, to: g.all[0].to })).filter(d => d.to && daysTo(d.to) >= 0);
+  return { name: carName(c), kmLeft, dueKm, what, docs, odo: curKm(c) };
+}
+let alertsT = 0;
+function queueAlerts() {
+  const C = window.CarlogCloud; if (!C?.putAlerts || !C.user()) return;
+  clearTimeout(alertsT); alertsT = setTimeout(async () => {
+    for (const c of D.cars) { if (!c?.id) continue;
+      let v; try { v = JSON.stringify(alertsOf(c)); } catch (e) { continue; }
+      const k = 'carlog.alerts.' + c.id; if (lsGet(k) === v) continue;
+      if (await C.putAlerts(c.id, JSON.parse(v))) lsSet(k, v); }
+  }, 1500);
+}
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function pushSub() { try { const r = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 3000))]); return await r.pushManager.getSubscription(); } catch (e) { return null; } }
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, ch => ch.charCodeAt(0)); };
+async function notifSheet() {
+  const C = window.CarlogCloud, sub = pushOk() ? await pushSub() : null, on = !!sub && Notification.permission === 'granted';
+  const list = `<section class="card ai-info notif-list">
+      <div class="ai-row"><b>Документи</b><p>Страховка, техогляд, дорожній податок та інші — за 14, 7 і 1 день до кінця.</p></div>
+      <div class="ai-row"><b>Наступне ТО</b><p>Коли до ТО лишиться 1000 км і 500 км.</p></div>
+      <div class="ai-row"><b>Пробіг</b><p>Щосуботи — нагадування оновити пробіг, щоб прогноз ТО був точним.</p></div>
+      <div class="ai-row"><b>Записи родини</b><p>Адміну спільного авто — коли учасник додає запис.</p></div></section>
+    <p class="muted small">Нагадування приходять о 9:00.</p>`;
+  let foot;
+  if (!pushOk()) foot = `<p class="muted small">${isIOS() ? 'На iPhone сповіщення працюють, коли CarLOG додано на головний екран: «Поділитися» → «На початковий екран», і застосунок відкрито звідти.' : 'Цей браузер не підтримує сповіщення.'}</p>
+      <div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`;
+  else if (!C?.user()) foot = `<p class="muted small">Сповіщення працюють після входу через Google.</p>
+      <div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button><button type="button" class="btn" id="ntIn">Увійти</button></div>`;
+  else if (Notification.permission === 'denied') foot = `<p class="muted small">Сповіщення заборонені в налаштуваннях телефона. Дозволь їх для CarLOG: «Параметри» → «Сповіщення» → CarLOG.</p>
+      <div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button></div>`;
+  else foot = `<div class="actions">${on ? '<button type="button" class="btn danger" id="ntOff">Вимкнути</button>' : ''}<span class="sp"></span><button type="button" class="btn ghost" data-x="cancel">Закрити</button>${on ? '' : '<button type="button" class="btn" id="ntOn">Увімкнути</button>'}</div>`;
+  sheet(`<h3>Сповіщення</h3>${on ? '<p class="muted small notif-on">Увімкнено на цьому пристрої.</p>' : ''}${list}${foot}`, el => {
+    el.querySelector('#ntIn')?.addEventListener('click', () => accountSheet());
+    el.querySelector('#ntOn')?.addEventListener('click', async e => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Вмикаю…';
+      try {
+        if (await Notification.requestPermission() !== 'granted') { close(); return toast('Сповіщення не дозволено'); }
+        const key = await C.pushKey(); if (!key) throw Object.assign(new Error('no key'), { code: 'no_sql' });
+        const r = await navigator.serviceWorker.ready;
+        const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+        await C.pushSave(s.toJSON()); lsSet('carlog.push', '1'); close(); toast('Сповіщення увімкнено'); queueAlerts();
+      } catch (x) { close(); toast(x?.code === 'no_sql' ? 'Спершу потрібно налаштувати сповіщення в базі (SQL з інструкції)' : 'Не вдалося увімкнути сповіщення'); }
+    });
+    el.querySelector('#ntOff')?.addEventListener('click', async () => {
+      try { const s = await pushSub(); if (s) { await C.pushDel(s.endpoint); await s.unsubscribe(); } } catch (x) {}
+      lsSet('carlog.push', '0'); close(); toast('Сповіщення вимкнено');
+    });
+  });
+}
+/* натиснули на сповіщення → потрібний екран */
+function goFromPush(u) {
+  let g; try { g = new URL(u, location.href).searchParams.get('go'); } catch (e) { return; } if (!g) return;
+  if (g === 'odo') { go('home'); return setTimeout(() => odoSheet(), 300); }
+  go({ docs: 'car', maint: 'maint', history: 'history' }[g] || 'home');
+}
+{ const g = new URLSearchParams(location.search).get('go'); if (g) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => goFromPush('?go=' + g), 800); } }
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'carlog-go') goFromPush(e.data.url); });
 function render() {
   if (!onbSeen && (mode === 'local' || mode === 'db')) { onbSeen = true; if (onbShould()) setTimeout(onbOpen, 250); }
   const c = car();
@@ -1632,6 +1701,7 @@ function render() {
   $('#view').innerHTML = view === 'home' ? viewHome() : view === 'history' ? viewHistory() : view === 'maint' ? viewMaint() : view === 'fuel' ? viewFuel() : viewCar();
   groupBlocks($('#view'));
   markTabs();
+  queueAlerts();
   if (view === 'home') setTimeout(() => { maybeRemind(car()); maybeSeason(car()); }, 400);
   if (galSheetOn && !$('#modal').hidden) { const gs = $('#modal .galsheet'); if (gs) gs.innerHTML = galBlock(c); const ga = $('#modal .galacts'); if (ga) { ga.innerHTML = galActs(c); ga.hidden = !galActs(c); } }
   const q = $('#q'); if (q) q.addEventListener('input', () => { query = q.value; renderHistoryResults(); });
@@ -2207,7 +2277,7 @@ function onbOpen() {
   upd();
 }
 function settingsSheet() {
-  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setTheme"><span>Тема</span><b>${({ system: 'Як у системі', light: 'Світла', dark: 'Темна' })[window.THEME ? window.THEME() : 'system']}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setAiTest"><span>Тест: розпізнавання без ключа</span><b>${aiTest() ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}<button type="button" class="set-row" id="setOnb"><span>Знайомство з CarLOG</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setAbout"><span>Про додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></section><div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
+  sheet(`<h3>Налаштування</h3><section class="card set-card"><button type="button" class="set-row" id="setCur"><span>Валюта</span><b>${esc(cur().sym)} · ${esc(cur().name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setLang"><span>Мова</span><b>${window.LANG === 'en' ? 'English' : 'Українська'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setTheme"><span>Тема</span><b>${({ system: 'Як у системі', light: 'Світла', dark: 'Темна' })[window.THEME ? window.THEME() : 'system']}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${window.CarlogCloud ? `<button type="button" class="set-row" id="setAcc"><span>Акаунт</span><b>${window.CarlogCloud.user() ? esc(window.CarlogCloud.user().email || 'Увійшов') : 'Увійти'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA && window.CarlogCloud ? `<button type="button" class="set-row" id="setNotif"><span>Сповіщення</span><b>${lsGet('carlog.push') === '1' ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${window.CARLOG_PWA ? `<button type="button" class="set-row" id="setAi"><span>Розпізнавання фото</span><b>${lsGet('carlog.geminiKey') ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setBak"><span>Резервна копія</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : `<button type="button" class="set-row" id="setMove"><span>Перенести в додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setAiTest"><span>Тест: розпізнавання без ключа</span><b>${aiTest() ? 'Увімкнено' : 'Вимкнено'}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}<button type="button" class="set-row" id="setOnb"><span>Знайомство з CarLOG</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" class="set-row" id="setAbout"><span>Про додаток</span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></section><div class="actions"><span class="sp"></span><button type="button" class="btn" data-x="cancel">Закрити</button></div>`, el => {
     el.querySelector('#setAbout').onclick = () => aboutSheet();
     el.querySelector('#setOnb').onclick = () => { close(); onbOpen(); };
     el.querySelector('#setCur').onclick = () => curSheet();
@@ -2215,6 +2285,7 @@ function settingsSheet() {
     el.querySelector('#setTheme').onclick = () => themeSheet();
     el.querySelector('#setAcc')?.addEventListener('click', accountSheet);
     el.querySelector('#setAi')?.addEventListener('click', () => aiSheet());
+    el.querySelector('#setNotif')?.addEventListener('click', () => notifSheet());
     el.querySelector('#setBak')?.addEventListener('click', backupSheet);
     el.querySelector('#setMove')?.addEventListener('click', moveSheet);
     el.querySelector('#setAiTest')?.addEventListener('click', () => { const on = !aiTest(); lsSet('carlog.aiLockTest', on ? '1' : '0'); close(); toast(on ? 'Тест увімкнено: плитки фото тепер просять ключ' : 'Тест вимкнено'); });

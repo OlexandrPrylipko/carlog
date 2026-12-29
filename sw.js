@@ -1,5 +1,5 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612282322';
+const CACHE = 'carlog-v202612291254';
 const SLOW_MS = 3000;
 let slowUntil = 0;   // після повільної відповіді ~20 с одразу віддаємо копію (решта файлів сторінки не чекає ще по 3 с)
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'cloud.js', 'supabase.js', 'manifest.webmanifest',
@@ -31,4 +31,19 @@ self.addEventListener('fetch', e => {
     net.then(r => { clearTimeout(t); slowUntil = 0; finish(r); }).catch(() => { clearTimeout(t); cached().then(h => finish(h || Response.error())); });
   }));
   e.waitUntil(net.catch(() => {}));
+});
+
+/* сповіщення */
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data ? e.data.json() : {}; } catch (x) { m = { title: 'CarLOG', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'CarLOG', { body: m.body || '', tag: m.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: m.url || '' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.startsWith(self.registration.scope));
+    if (c) { c.postMessage({ type: 'carlog-go', url }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

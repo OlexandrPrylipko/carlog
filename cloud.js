@@ -242,6 +242,13 @@
   window.CarlogCloud = {
     ready,
     role, members: car => members.filter(m => m.car_id === car), loadMembers,
+    // сповіщення
+    async pushKey() { const { data, error } = await sb.rpc('push_key'); if (error) throw rpcErr(error); return data; },
+    async pushSave(sub) { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Nicosia';
+      const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, sub, tz }, { onConflict: 'endpoint' }); if (error) throw rpcErr(error); },
+    async pushDel(endpoint) { await sb.from('push_subs').delete().eq('endpoint', endpoint); },
+    async putAlerts(car, data) { if (!user || !navigator.onLine) return false;
+      const { error } = await sb.from('car_alerts').upsert({ car_id: car, data, updated_at: new Date().toISOString() }, { onConflict: 'car_id' }); return !error; },
     pendingJoin: () => ls.get(JK, null), dropJoin: () => ls.del(JK), setJoin: code => ls.set(JK, code),
     async createInvite(car) { const { data, error } = await sb.rpc('create_invite', { car }); if (error) throw rpcErr(error);
       return location.origin + location.pathname + '?join=' + data; },
