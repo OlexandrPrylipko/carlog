@@ -269,6 +269,7 @@
     },
     // після «Відновити з файлу» дані з файлу дольються в хмару
     afterImport() { if (user) { ls.del(migKey(user.id)); ls.del(CK); ls.del(SYNCK); } },
-    flush, pull
+    flush, pull,
+    async refresh() { const t = await pull(); if (t && t.size) [...t].forEach(c => emit(c)); return t; }
   };
 })();

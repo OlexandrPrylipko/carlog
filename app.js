@@ -491,9 +491,9 @@ function timeline(c) {
   const docDays = new Set(D.docs.filter(d => d.carId === c.id).map(d => d.from));
   (c.odo || []).filter(o => /^MOT/i.test(o.src || '') && !docDays.has(o.date)).forEach(o => ev.push({ t: 'mot', date: o.date, title: 'MOT', sub: km(o.km), cost: null, act: 'go-docs', id: 'mot' }));
   ev.splice(0, ev.length, ...ev.filter(e => e.date).sort((a, b) => b.date.localeCompare(a.date) || (b.k ?? -1) - (a.k ?? -1) || idT(b) - idT(a)));
-  if (!ev.length) return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.', 'timeline')}`;
+  if (!ev.length) return `<div class="row-head" data-sec="tl"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div>${hint('Тут з’являтимуться ТО, заправки, мийки, документи й інші витрати.', 'timeline')}`;
   const list = ev.slice(0, shown('tl'));
-  return `<div class="row-head"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
+  return `<div class="row-head" data-sec="tl"><h2 class="h-pic">${hIc('other', HI.CLOCK)}Хронологія</h2><button class="link" data-act="exp-new">+ Витрата</button></div><section class="card tl">${list.map(e => `
     <button class="tl-row" data-act="${e.act}" data-id="${esc(e.id)}">
       <span class="tl-ic tl-${e.t}"><svg viewBox="0 0 24 24" aria-hidden="true">${TL_IC[e.t] || TL_IC.tax}</svg></span>
       <span class="tl-main"><span class="tl-l1"><b>${esc(e.title)}</b><span class="tl-cost">${e.cost != null ? eur(e.cost) : ''}</span></span>${e.place ? `<small class="tl-place${e.t === 'fine' ? ' clamp3' : ''}">${esc(e.place)}</small>` : ''}<small>${fmtD(e.date)}${e.sub ? ' · ' + esc(e.sub) : ''}</small></span>
@@ -1587,7 +1587,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.7.0 · бета';
+const APP_VER = '0.7.1 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1633,6 +1633,9 @@ function alertsOf(c) {
   return { name: carName(c), kmLeft, dueKm, what, docs, odo: curKm(c) };
 }
 let alertsT = 0;
+/* висота верхньої панелі — під нею прилипають заголовки блоків */
+function topH() { const t = document.querySelector('.top'); if (t) document.documentElement.style.setProperty('--top-h', Math.round(t.getBoundingClientRect().height) + 'px'); }
+addEventListener('resize', () => topH());
 function queueAlerts() {
   const C = window.CarlogCloud; if (!C?.putAlerts || !C.user()) return;
   clearTimeout(alertsT); alertsT = setTimeout(async () => {
@@ -1680,13 +1683,45 @@ async function notifSheet() {
     });
   });
 }
+/* пуш про конкретний запис: відкрити, де він є, і підсвітити на 3 с */
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+function flashRow(el) { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 3200); }
+async function pushOpenRec(cid, col, id) {
+  close();
+  const C = window.CarlogCloud, find = () => (D[col] || []).find(x => x.id === id);
+  let r = id && COLS.includes(col) ? find() : null;
+  if (!r && id && COLS.includes(col) && C?.refresh && navigator.onLine) {   // запис може ще не дійти на цей пристрій — підтягуємо
+    try { await Promise.race([C.refresh(), wait(6000)]); } catch (e) {}
+    for (let i = 0; i < 15 && !(r = find()); i++) await wait(200);
+  }
+  const target = r?.carId || cid;
+  if (target && D.cars.some(x => x.id === target) && car()?.id !== target) setActive(target);
+  const sel = id ? `[data-id="${CSS.escape(id)}"]` : null;
+  const toTl = () => { go('home'); render(); document.querySelector('#view [data-sec="tl"]')?.scrollIntoView({ block: 'start' }); };
+  if (!r) { toTl(); return toast(navigator.onLine || !id ? 'Цей запис уже видалено' : 'Запис ще не завантажився — немає мережі'); }
+  // замітки й поради СТО → «Сервіс» → «Рекомендації та замітки»
+  if (col === 'recs') { go('history'); render(); const el = document.querySelector('#view .recs-card ' + sel)?.closest('.rec-line');
+    (el || document.querySelector('#view .recs-card'))?.scrollIntoView({ block: 'center' }); return setTimeout(() => flashRow(el), 250); }
+  // документ без суми → «Різне» → «Документи»
+  if (col === 'docs' && r.cost == null) { go('car'); render(); const el = document.querySelector('#view ' + sel);
+    el?.scrollIntoView({ block: 'center' }); return setTimeout(() => flashRow(el), 250); }
+  // решта → «Авто» → «Хронологія»: у перших 5 — лише підсвітка, далі — розкрити список і прокрутити
+  toTl();
+  let el = document.querySelector('#view .tl ' + sel);
+  if (!el) { for (let i = 0; i < 100 && !el; i++) { if (!document.querySelector('#view .tl [data-act="pg-more"]')) break; pager.tl = shown('tl') + PAGE; render(); el = document.querySelector('#view .tl ' + sel); }
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  setTimeout(() => flashRow(el), el ? 250 : 0);
+}
 /* натиснули на сповіщення → потрібний екран */
 function goFromPush(u) {
-  let g; try { g = new URL(u, location.href).searchParams.get('go'); } catch (e) { return; } if (!g) return;
+  let g, cid; try { const q = new URL(u, location.href).searchParams; g = q.get('go'); cid = q.get('car'); } catch (e) { return; } if (!g) return;
+  if (cid && D.cars.some(x => x.id === cid) && car()?.id !== cid) setActive(cid);
+  if (g === 'tl') { close(); go('home'); render(); return setTimeout(() => { const h = document.querySelector('#view [data-sec="tl"]'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 120); }
+  if (g === 'rec') { const q = new URL(u, location.href).searchParams; return pushOpenRec(cid, q.get('col'), q.get('id')); }
   if (g === 'odo') { go('home'); return setTimeout(() => odoSheet(), 300); }
   go({ docs: 'car', maint: 'maint', history: 'history' }[g] || 'home');
 }
-{ const g = new URLSearchParams(location.search).get('go'); if (g) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => goFromPush('?go=' + g), 800); } }
+{ const q = location.search; if (/[?&]go=/.test(q)) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => goFromPush(q), 800); } }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'carlog-go') goFromPush(e.data.url); });
 function render() {
   if (!onbSeen && (mode === 'local' || mode === 'db')) { onbSeen = true; if (onbShould()) setTimeout(onbOpen, 250); }
@@ -1702,6 +1737,7 @@ function render() {
   groupBlocks($('#view'));
   markTabs();
   queueAlerts();
+  topH();
   if (view === 'home') setTimeout(() => { maybeRemind(car()); maybeSeason(car()); }, 400);
   if (galSheetOn && !$('#modal').hidden) { const gs = $('#modal .galsheet'); if (gs) gs.innerHTML = galBlock(c); const ga = $('#modal .galacts'); if (ga) { ga.innerHTML = galActs(c); ga.hidden = !galActs(c); } }
   const q = $('#q'); if (q) q.addEventListener('input', () => { query = q.value; renderHistoryResults(); });
