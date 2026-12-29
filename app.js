@@ -1587,7 +1587,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.7.1 · бета';
+const APP_VER = '0.7.2 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1721,8 +1721,21 @@ function goFromPush(u) {
   if (g === 'odo') { go('home'); return setTimeout(() => odoSheet(), 300); }
   go({ docs: 'car', maint: 'maint', history: 'history' }[g] || 'home');
 }
-{ const q = location.search; if (/[?&]go=/.test(q)) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => goFromPush(q), 800); } }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'carlog-go') goFromPush(e.data.url); });
+/* куди вести після натиску на пуш: адреса, повідомлення від service worker або запис у сховищі (надійно на iPhone) */
+let pushBusy = false;
+async function pushPending(url) {
+  if (pushBusy) return; pushBusy = true;
+  try {
+    let u = url;
+    try { const c = await caches.open('carlog-push'), r = await c.match('target'); if (r) { await c.delete('target'); const j = await r.json(); if (!u && Date.now() - j.t < 10 * 60e3) u = j.url; } } catch (e) {}
+    if (!u) return;
+    for (let i = 0; i < 25 && !D.cars.length; i++) await wait(200);   // при холодному старті даємо даним завантажитись
+    await goFromPush(u);
+  } finally { pushBusy = false; }
+}
+{ const q = location.search; if (/[?&]go=/.test(q)) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => pushPending(q), 600); } else setTimeout(() => pushPending(), 600); }
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'carlog-go') pushPending(e.data.url); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => pushPending(), 300); });
 function render() {
   if (!onbSeen && (mode === 'local' || mode === 'db')) { onbSeen = true; if (onbShould()) setTimeout(onbOpen, 250); }
   const c = car();

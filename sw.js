@@ -1,12 +1,12 @@
 /* CarLOG PWA service worker: офлайн-оболонка + файли з IndexedDB за адресою _blob/<id> */
-const CACHE = 'carlog-v202612291332';
+const CACHE = 'carlog-v202612291351';
 const SLOW_MS = 3000;
 let slowUntil = 0;   // після повільної відповіді ~20 с одразу віддаємо копію (решта файлів сторінки не чекає ще по 3 с)
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'pwa.js', 'cloud.js', 'supabase.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'empty.jpg', 'empty-svc.jpg', 'empty-fuel.jpg', 'empty-care.jpg', 'empty-misc.jpg', 'car-default.jpg', 'car-thumb.jpg', 'car-default-43.jpg', 'empty-fine.webp', 'empty-toll.webp', 'empty-park.webp', 'empty-docs.webp', 'empty-tire.webp', 'empty-wash.webp', 'empty-fuel.webp', 'empty-price.webp', 'empty-costs.webp', 'empty-miles.webp', 'empty-timeline.webp', 'empty-stats.webp', 'empty-next.webp', 'empty-recs.webp', 'empty-align.webp', 'empty-history.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'carlog-push').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 
 const getBlob = id => new Promise(ok => { const r = indexedDB.open('carlog', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('blobs');
@@ -41,9 +41,12 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || '', self.registration.scope).href;
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+  e.waitUntil((async () => {
+    // куди вести — кладемо в сховище: iPhone інколи відкриває застосунок без адреси й без повідомлення
+    try { const c = await caches.open('carlog-push'); await c.put('target', new Response(JSON.stringify({ url, t: Date.now() }))); } catch (x) {}
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = cs.find(x => x.url.startsWith(self.registration.scope));
-    if (c) { c.postMessage({ type: 'carlog-go', url }); return c.focus(); }
+    if (c) { try { c.postMessage({ type: 'carlog-go', url }); } catch (x) {} try { return await c.focus(); } catch (x) { return; } }
     return self.clients.openWindow(url);
-  }));
+  })());
 });
