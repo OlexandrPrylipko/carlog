@@ -1483,3 +1483,45 @@ div.st-tank b{color:var(--ink)}
 /* підсвітка запису з пушу */
 @keyframes rowFlash{0%,15%{background:color-mix(in srgb,var(--brand) 24%,transparent)}100%{background:transparent}}
 #view .flash{animation:rowFlash 3s ease-out;border-radius:12px}
+/* десктоп: показники внизу екрана */
+.view-feats{display:none}
+@media(min-width:1000px){
+  #view .view-feats{display:flex;position:sticky;bottom:0;z-index:4;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap;margin:28px -32px 0;padding:16px 24px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:14px;break-inside:avoid}
+  #view .view-feats span{display:inline-flex;align-items:center;gap:8px}
+  #view .view-feats b{color:var(--ink);font-weight:600}
+  #view .view-feats svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #view .view-feats i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.5}
+}
+/* смужка показників завжди внизу екрана, навіть коли контенту мало */
+@media(min-width:1000px){
+  main#view:has(>.view-feats){display:flex;flex-direction:column;box-sizing:border-box;min-height:calc(100dvh - var(--top-h, 64px));padding-bottom:0}
+  main#view:has(>.view-feats)>:not(.view-feats){flex:none}
+  #view .view-feats{margin-top:auto}
+  main#view:has(>.view-feats)>:nth-last-child(2){margin-bottom:28px}
+}
+@media(min-width:1000px){
+  #view .view-feats{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+  #view .view-feats [hidden]{display:none}
+  #view .view-feats span,#view .view-feats i{flex:none}
+}
+@media(min-width:1000px){.top,#view .view-feats{box-sizing:border-box}}
+/* десктоп: лінія під логотипом — на всю ширину бічної панелі, суцільна з лінією під заголовком */
+@media(min-width:1000px){
+  .tabs .brand{margin-left:-14px;margin-right:-14px;padding-left:24px;padding-right:24px}
+  /* низ: смужка показників і кнопка «Додати запис» — по центру однієї смуги висотою 70px */
+  .tabs{padding-bottom:12px}
+  #view .view-feats{min-height:70px;padding-top:0;padding-bottom:0}
+}
+/* смужка показників у два рядки (VF_TWO у app.js) */
+@media(min-width:1000px){
+  #view .view-feats.vf2{gap:26px;font-size:13px}
+  #view .view-feats.vf2>span{gap:10px;align-items:center}
+  #view .view-feats.vf2>span>svg{width:34px;height:34px;stroke-width:1.5;opacity:.75}
+  #view .view-feats.vf2 .vf-t{display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2;text-align:center}
+  #view .view-feats.vf2 .vf-t em{font-style:normal;font-size:12.5px}
+  #view .view-feats.vf2 .vf-t b{font-size:17px;font-weight:700;margin-top:2px}
+  #view .view-feats.vf2>i{width:1px;height:30px;border-radius:0;opacity:.25}
+}
+/* «Прострочено» в плитці документа — дрібніше, щоб не вилазило за плитку; висота плитки та сама */
+#view .tile .big.txt{display:block;max-width:100%;font-size:17px;line-height:28.6px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){#view .tile .big.txt{font-size:13px;letter-spacing:-.2px;margin:0 -6px}}

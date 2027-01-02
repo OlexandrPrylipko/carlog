@@ -381,7 +381,7 @@ function viewHome() {
   ${costCard(c)}
   <div class="row-head"><h2 class="h-pic">${hIc('tax', TL_IC.tax)}Документи</h2><button class="link" data-act="doc-new">+ Документ</button></div>
   ${!docGroups(c).length ? hint('Додай страховку, MOT чи Road tax — тут буде видно, скільки днів лишилось до кінця терміну.', 'docs') : `<div class="tiles">${docGroups(c).map(t => { const d = t.all[0], st = docStatus(d), dl = d ? daysTo(d.to) : null;
-    return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small class="nw">${d ? 'до&nbsp;' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
+    return `<button class="tile s-${st}" data-act="go-docs" data-id="${esc(t.key)}"><b>${esc(t.name)}</b><span class="big${d && dl < 0 ? ' txt' : ''}">${!d ? 'Додати' : dl < 0 ? 'Прострочено' : dl + '<small> дн.</small>'}</span><small class="nw">${d ? 'до&nbsp;' + fmtD(d.to) : '&nbsp;'}</small></button>`; }).join('')}</div>`}
   ${timeline(c)}
   ${totalsBlock(c)}
   ${kmBlock(c)}
@@ -1587,7 +1587,7 @@ function washBlock(c) {
       <dt>За ${y} рік</dt><dd><b>${yl.length} ${plural(yl.length, 'мийка', 'мийки', 'мийок')}</b>${ys ? `<small class="muted">&nbsp;· ${eur(ys)}</small>` : ''}</dd></dl>
     ${rows}${moreBtn('wash', list.length)}</section>`;
 }
-const APP_VER = '0.7.2 · бета';
+const APP_VER = '0.8.2 · бета';
 { const bv = document.getElementById('brandVer'); if (bv) bv.textContent = window.tr ? window.tr(APP_VER) : APP_VER; }
 function installHint() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -1619,6 +1619,63 @@ function stateView() {
   return '';
 }
 let onbSeen = false;
+/* ---------- десктоп: смужка цікавих показників унизу кожного екрана ---------- */
+const VF_IC = {
+  road: '<path d="M4 20 9 4M20 20 15 4M12 6v2M12 11v2M12 16v2"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5a3.5 3.5 0 1 0 0 5M8 11h5M8 13h5"/>',
+  gauge: '<path d="M4 15a8 8 0 1 1 16 0"/><path d="m12 15 4-4"/><circle cx="12" cy="15" r="1"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  fuel: '<path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M14 9h2l2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 8h5"/>',
+  doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  tire: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'
+};
+/* VF_TWO: true — два рядки (назва зверху, значення крупно знизу); false — як було, в один рядок */
+const VF_TWO = true;
+function viewFeats(c) {
+  if (!c) return '';
+  const it = [], add = (ic, t) => { if (!t) return;
+    if (VF_TWO) { const m = t.match(/^(.*?):\s*<b>(.*?)<\/b>(.*)$/); if (m) t = `<em>${m[1]}</em><b>${m[2]}${m[3]}</b>`; }
+    it.push(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${VF_IC[ic]}</svg>${VF_TWO ? `<span class="vf-t">${t}</span>` : t}</span>`); };
+  const ys = (() => { try { return yearStats(c, today().getFullYear()); } catch (e) { return null; } })();   // лише поточний рік: немає даних — пункт не показуємо
+  const ago = d => { const n = -daysTo(d); return n <= 0 ? 'сьогодні' : n === 1 ? 'вчора' : n + ' дн. тому'; };
+  const nf = (v, d = 1) => (+v).toLocaleString(LOC(), { minimumFractionDigits: d, maximumFractionDigits: d });
+  const nextDoc = () => docGroups(c).map(g => g.all[0]).filter(d => d.to && daysTo(d.to) >= 0).sort((x, y) => x.to.localeCompare(y.to))[0];
+  if (view === 'home') {
+    if (ys && ys.dist) add('road', `Пробіг за ${ys.Y}: <b>${esc(km(ys.dist))}</b>`);
+    if (ys && ys.dist) { const days = Math.round((today() - parseD(ys.from)) / 864e5) + 1; add('gauge', `Середній пробіг за день: <b>${esc(km(Math.round(ys.dist / days)))}</b>`); }
+    if (ys && ys.spent) add('coin', `Витрати за ${ys.Y}: <b>${eur(ys.spent)}</b>`);
+    if (ys && ys.cats.length && ys.spent) add('fuel', `Найбільша стаття витрат: <b>${esc(ys.cats[0].name)} ${Math.round(ys.cats[0].v / ys.spent * 100)}%</b>`);
+  } else if (view === 'history') {
+    const last = svcs(c)[0]; if (last?.date) add('cal', `Від останнього ТО минуло: <b>${ago(last.date).replace(' тому', '')}</b>`);
+    const sk = svcs(c).filter(s => s.km != null && svcKind(s) === 'plan').map(s => +s.km).sort((x, y) => x - y);
+    if (sk.length >= 2) add('wrench', `Між ТО в середньому: <b>${esc(km(Math.round((sk[sk.length - 1] - sk[0]) / (sk.length - 1))))}</b>`);
+    if (ys) { const v = ys.cats.find(x => x.t === 'svc')?.v; if (v) add('coin', `На ТО за ${ys.Y}: <b>${eur(v)}</b>`); }
+    const ss = serviceStats(c); if (ss.perKm != null) add('gauge', `ТО й ремонт на кожен кілометр: <b>${cents(ss.perKm)}</b>`);
+  } else if (view === 'fuel') {
+    const f = fuelStats(c), pl = f.all.filter(x => +x.liters > 0 && +x.total > 0).map(x => ({ p: x.total / x.liters, x }));
+    if (ys) { const v = ys.cats.find(x => x.t === 'fuel')?.v; if (v) add('gauge', `Пальне за ${ys.Y}: <b>${eur(v)}</b>`); }
+    const st = {}; f.all.forEach(x => { const s = (x.station || '').trim(); if (s) st[s] = (st[s] || 0) + 1; });
+    const fav = Object.entries(st).sort((x, y) => y[1] - x[1])[0]; if (fav && fav[1] > 1) add('fuel', `Улюблена АЗС · ${fav[1]} ${[2, 3, 4].includes(fav[1] % 10) && ![12, 13, 14].includes(fav[1] % 100) ? 'заправки' : 'заправок'}: <b>${esc(fav[0])}</b>`);
+    { const Y = String(today().getFullYear()), fy = pl.filter(v => (v.x.date || '').startsWith(Y)), L = fy.reduce((s, v) => s + +v.x.liters, 0);
+      if (L) add('coin', `Середня ціна літра за ${Y}: <b>${fmtCur(fy.reduce((s, v) => s + +v.x.total, 0) / L, 3)}</b>`); }
+    const m = iso(today()).slice(0, 7), mf = f.all.filter(x => (x.date || '').startsWith(m));
+    if (mf.length) add('cal', `Пальне цього місяця · ${mf.length} ${mf.length === 1 ? 'заправка' : mf.length < 5 ? 'заправки' : 'заправок'}: <b>${eur(mf.reduce((s, x) => s + (+x.total || 0), 0))}</b>`);
+  } else if (view === 'maint') {
+    const Y = String(today().getFullYear()), w = D.expenses.filter(x => x.carId === c.id && x.type === 'wash').sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+    if (w[0]?.date) add('drop', `Від останньої мийки минуло: <b>${ago(w[0].date).replace(' тому', '')}</b>`);
+    const wy = w.filter(x => (x.date || '').startsWith(Y)); if (wy.length) add('coin', `Мийки за ${Y} · ${wy.length} ${wy.length === 1 ? 'раз' : wy.length % 10 >= 2 && wy.length % 10 <= 4 && (wy.length % 100 < 12 || wy.length % 100 > 14) ? 'рази' : 'разів'}: <b>${eur(wy.reduce((s, x) => s + (+x.cost || +x.total || 0), 0))}</b>`);
+    const t = (c.tires || []).filter(x => x.date && !x.stored).sort((x, y) => y.date.localeCompare(x.date))[0];
+    if (t) { const mo = Math.max(0, Math.round(-daysTo(t.date) / 30.4)); const tk = tireKm(t, curKm(c)); add('tire', tk != null ? `Пробіг на шинах · ${mo < 12 ? mo + ' міс.' : nf(mo / 12) + ' р.'} на авто: <b>${esc(km(tk))}</b>` : `Шини на авто: <b>${mo < 12 ? mo + ' міс.' : nf(mo / 12) + ' р.'}</b>`); }
+  } else if (view === 'car') {
+    const act = docGroups(c).filter(g => g.all[0].to && daysTo(g.all[0].to) >= 0).length; if (act) add('doc', `Чинних документів: <b>${act}</b>`);
+    const d = nextDoc(); if (d) add('bell', `${esc(docTitle(d))} закінчується через: <b>${daysTo(d.to)} дн.</b>`);
+    if (ys) { const v = ys.cats.filter(x => ['fine', 'park', 'toll'].includes(x.t)).reduce((s, x) => s + x.v, 0); if (v) add('coin', `Штрафи, паркінг і дороги за ${ys.Y}: <b>${eur(v)}</b>`); }
+  }
+  return it.length ? `<div class="view-feats${VF_TWO ? ' vf2' : ''}">${it.slice(0, 4).join('<i></i>')}</div>` : '';
+}
 /* ---------- сповіщення: підсумок по авто для нагадувань (ТО, документи) ---------- */
 function alertsOf(c) {
   const rs = (c.plan || []).map(p => planDue(c, p)).filter(r => r.status !== 'none' && r.kLeft != null && r.dueKm != null);
@@ -1634,7 +1691,24 @@ function alertsOf(c) {
 }
 let alertsT = 0;
 /* висота верхньої панелі — під нею прилипають заголовки блоків */
-function topH() { const t = document.querySelector('.top'); if (t) document.documentElement.style.setProperty('--top-h', Math.round(t.getBoundingClientRect().height) + 'px'); }
+/* смужка показників в один рядок: що не влазить — ховаємо з кінця (пункти йдуть за пріоритетом) */
+function fitFeats() {
+  const f = document.querySelector('#view .view-feats'); if (!f || getComputedStyle(f).display === 'none') return;
+  const kids = [...f.children]; kids.forEach(k => { k.hidden = false; });
+  const spans = kids.filter(k => k.tagName === 'SPAN'), cs = getComputedStyle(f);   // лише прямі пункти смужки
+  const room = () => f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const need = () => { const v = kids.filter(k => !k.hidden); return v.reduce((s, k) => s + k.getBoundingClientRect().width, 0) + Math.max(0, v.length - 1) * parseFloat(cs.columnGap || cs.gap || 0); };
+  for (let i = spans.length - 1; i > 0 && need() > room() + 0.5; i--) { spans[i].hidden = true; const dot = spans[i].previousElementSibling; if (dot && dot.tagName === 'I') dot.hidden = true; }
+  if (!f._ro && window.ResizeObserver) { f._ro = new ResizeObserver(() => { clearTimeout(f._t); f._t = setTimeout(fitFeats, 60); }); f._ro.observe(f); }
+}
+/* десктоп: лінія під заголовком і смужка внизу — на одному рівні з лінією під логотипом і кнопкою «Додати запис» */
+function alignLines() {
+  const t = document.querySelector('.top'), br = document.querySelector('.brand'), ad = document.querySelector('#addAny'), f = document.querySelector('#view .view-feats');
+  const desk = innerWidth >= 1000;
+  if (t) t.style.minHeight = desk && br && br.offsetParent ? Math.round(br.getBoundingClientRect().bottom - t.getBoundingClientRect().top) + 'px' : '';
+
+}
+function topH() { alignLines(); fitFeats(); const t = document.querySelector('.top'); if (t) document.documentElement.style.setProperty('--top-h', Math.round(t.getBoundingClientRect().height) + 'px'); }
 addEventListener('resize', () => topH());
 function queueAlerts() {
   const C = window.CarlogCloud; if (!C?.putAlerts || !C.user()) return;
@@ -1698,7 +1772,7 @@ async function pushOpenRec(cid, col, id) {
   if (target && D.cars.some(x => x.id === target) && car()?.id !== target) setActive(target);
   const sel = id ? `[data-id="${CSS.escape(id)}"]` : null;
   const toTl = () => { go('home'); render(); document.querySelector('#view [data-sec="tl"]')?.scrollIntoView({ block: 'start' }); };
-  if (!r) { toTl(); return toast(navigator.onLine || !id ? 'Цей запис уже видалено' : 'Запис ще не завантажився — немає мережі'); }
+  if (!r) { toTl(); if (!id) return; return toast(navigator.onLine ? 'Цей запис уже видалено' : 'Запис ще не завантажився — немає мережі'); }
   // замітки й поради СТО → «Сервіс» → «Рекомендації та замітки»
   if (col === 'recs') { go('history'); render(); const el = document.querySelector('#view .recs-card ' + sel)?.closest('.rec-line');
     (el || document.querySelector('#view .recs-card'))?.scrollIntoView({ block: 'center' }); return setTimeout(() => flashRow(el), 250); }
@@ -1748,6 +1822,7 @@ function render() {
   const sw = $('#carSwitch'); sw.textContent = c ? `${c.model && c.model.length > 3 ? c.model : carName(c)} ▾` : ''; sw.hidden = D.cars.length < 2;
   $('#view').innerHTML = view === 'home' ? viewHome() : view === 'history' ? viewHistory() : view === 'maint' ? viewMaint() : view === 'fuel' ? viewFuel() : viewCar();
   groupBlocks($('#view'));
+  $('#view').insertAdjacentHTML('beforeend', viewFeats(c));
   markTabs();
   queueAlerts();
   topH();
